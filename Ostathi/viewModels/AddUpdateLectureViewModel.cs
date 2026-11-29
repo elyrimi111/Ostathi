@@ -160,6 +160,7 @@ public class AddUpdateLectureViewModel : BindableObject
         CancelCommand = new Command(async () => await OnCancelExecuted());
     }
 
+    // Resolve the first GroupSubject ID linked to the given GroupId.
     private async Task ResolveGroupSubjectFromGroupAsync(int groupId)
     {
         var groupSubject = await _dbContext.GroupSubjects
@@ -170,12 +171,13 @@ public class AddUpdateLectureViewModel : BindableObject
         }
     }
 
+    // Load existing lecture data by ID for editing.
     private async Task LoadLectureDataAsync(int id)
     {
         var lecture = await _lucterService.GetLectureByIdAsync(id);
         if (lecture != null)
         {
-            GroupSubjectId = lecture.GroupSubjectId ?? 0;
+            GroupSubjectId = lecture.GroupSubjectId;
             SelectedDay = ScheduleManagementViewModel.ToArabicDayName(lecture.DayOfWeek);
             HallName = lecture.HallName;
             LectureDate = lecture.LectureDate;
@@ -185,6 +187,7 @@ public class AddUpdateLectureViewModel : BindableObject
         }
     }
 
+    // Validate inputs and save or update the lecture.
     private async Task OnSaveLectureExecuted()
     {
         try
@@ -232,6 +235,7 @@ public class AddUpdateLectureViewModel : BindableObject
         }
     }
 
+    // Confirm and delete the current lecture.
     private async Task OnDeleteLectureExecuted()
     {
         if (LectureId == 0)
@@ -266,6 +270,7 @@ public class AddUpdateLectureViewModel : BindableObject
         }
     }
 
+    // Navigate back without saving changes.
     private async Task OnCancelExecuted()
     {
         await Shell.Current.GoToAsync("..");

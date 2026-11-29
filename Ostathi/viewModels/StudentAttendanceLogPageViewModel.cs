@@ -159,7 +159,7 @@ public class StudentAttendanceLogPageViewModel : BaseViewModel
             // 5. Fetch existing lectures for this GroupSubjectId from database
             var lecturesFromDb = _currentGroupSubjectId > 0
                 ? await _dbContext.Lectures
-                    .Where(l => l.GroupSubjectId.HasValue && l.GroupSubjectId.Value == _currentGroupSubjectId)
+                    .Where(l => l.GroupSubjectId == _currentGroupSubjectId)
                     .OrderBy(l => l.LectureDate)
                     .ThenBy(l => l.StartTime)
                     .ToListAsync()
@@ -285,6 +285,7 @@ public class StudentAttendanceLogPageViewModel : BaseViewModel
                     var existingLecture = await _dbContext.Lectures.FirstOrDefaultAsync(l => l.Id == item.LectureId);
                     if (existingLecture != null)
                     {
+                        existingLecture.GroupSubjectId = _currentGroupSubjectId;
                         existingLecture.DayOfWeek = parsedDay;
                         existingLecture.LectureDate = item.LectureDate;
                         if (!string.IsNullOrWhiteSpace(item.HallName))
@@ -318,6 +319,7 @@ public class StudentAttendanceLogPageViewModel : BaseViewModel
 
                 if (attendanceRecord != null)
                 {
+                    attendanceRecord.GroupSubjectId = _currentGroupSubjectId;
                     attendanceRecord.Status = item.Status;
                     attendanceRecord.Date = item.LectureDate;
                     _dbContext.Attendances.Update(attendanceRecord);
@@ -328,6 +330,7 @@ public class StudentAttendanceLogPageViewModel : BaseViewModel
                     {
                         LectureId = item.LectureId,
                         StudentId = StudentId,
+                        GroupSubjectId = _currentGroupSubjectId,
                         Status = item.Status,
                         Date = item.LectureDate
                     };

@@ -13,6 +13,7 @@ public class AppDbContext : DbContext
     }
 
     public DbSet<Student> Students => Set<Student>();
+    public DbSet<Teacher> Teachers => Set<Teacher>();
     public DbSet<Major> Majors => Set<Major>();
     public DbSet<Group> Groups => Set<Group>();
     public DbSet<Subject> Subjects => Set<Subject>();
@@ -23,6 +24,9 @@ public class AppDbContext : DbContext
     public DbSet<Assignment> Assignments => Set<Assignment>();
     public DbSet<SubjectGroupStudentGrade> SubjectGroupStudentGrades => Set<SubjectGroupStudentGrade>();
     public DbSet<GroupSubjectLucters> GroupSubjectLucters => Set<GroupSubjectLucters>();
+
+    // DbSet representing notes written by teachers about students.
+    public DbSet<TeacherStudentNote> TeacherStudentNotes => Set<TeacherStudentNote>();
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {

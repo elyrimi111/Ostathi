@@ -120,8 +120,8 @@ namespace Ostathi
                 var allLectures = await _lecturesService.GetAllLecturesAsync();
                 _allGroupLectures = allLectures
                     .Where(l => !l.IsCancelled &&
-                                l.GroupSubjectId.HasValue &&
-                                groupSubjectIds.Contains(l.GroupSubjectId.Value))
+                                l.GroupSubjectId > 0 &&
+                                groupSubjectIds.Contains(l.GroupSubjectId))
                     .OrderBy(l => l.StartTime)
                     .ToList();
 

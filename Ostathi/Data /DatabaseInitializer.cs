@@ -27,6 +27,7 @@ public static class DatabaseInitializer
         await dbContext.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = ON;");
 
         // Seed default test data in dependency order
+        await SeedTeacherAsync(dbContext);
         await SeedMajorsAsync(dbContext);
         await SeedSubjectsAsync(dbContext);
         await SeedGroupsAsync(dbContext);
@@ -35,6 +36,22 @@ public static class DatabaseInitializer
         await SeedLecturesAsync(dbContext);
         await SeedAssignmentsAsync(dbContext);
         await SeedGradesAsync(dbContext);
+        await SeedTeacherStudentNotesAsync(dbContext);
+    }
+
+    // Seed a single default teacher account for testing
+    private static async Task SeedTeacherAsync(AppDbContext dbContext)
+    {
+        if (await dbContext.Teachers.AnyAsync()) return;
+
+        var teacher = new Teacher
+        {
+            Name = "أ. محمد اليريمي",
+            Phone = "770000000"
+        };
+
+        await dbContext.Teachers.AddAsync(teacher);
+        await dbContext.SaveChangesAsync();
     }
 
     // Populate default academic majors if the Majors table is empty
@@ -86,24 +103,24 @@ public static class DatabaseInitializer
         {
             new Group
             {
-                Name = "المجموعة أ - المستوى الثاني",
-                AcademicYear = "المستوى الثاني",
-                Description = "مجموعة اختبارية لطلاب المستوى الثاني",
+                Name = $"{csMajor.Name} سنة ثانية مجموعة 1",
+                AcademicYear = "سنة ثانية",
+                Description = "مجموعة اختبارية لطلاب علوم الحاسوب سنة ثانية",
                 MajorId = csMajor.Id
             },
             new Group
             {
-                Name = "المجموعة ب - المستوى الثالث",
-                AcademicYear = "المستوى الثالث",
-                Description = "مجموعة اختبارية لطلاب المستوى الثالث",
-                MajorId = itMajor!.Id
+                Name = $"{itMajor!.Name} سنة أولى مجموعة 2",
+                AcademicYear = "سنة أولى",
+                Description = "مجموعة اختبارية لطلاب تقنية المعلومات سنة أولى",
+                MajorId = itMajor.Id
             },
             new Group
             {
-                Name = "المجموعة ج - المستوى الرابع",
-                AcademicYear = "المستوى الرابع",
-                Description = "مجموعة اختبارية لطلاب المستوى الرابع",
-                MajorId = seMajor!.Id
+                Name = $"{seMajor!.Name} سنة ثالثة مجموعة 1",
+                AcademicYear = "سنة ثالثة",
+                Description = "مجموعة اختبارية لطلاب هندسة البرمجيات سنة ثالثة",
+                MajorId = seMajor.Id
             }
         };
 
@@ -111,17 +128,22 @@ public static class DatabaseInitializer
         await dbContext.SaveChangesAsync();
     }
 
-    // Populate sample students for every seeded group
+    // Populate sample students across every seeded group for subject-group testing
     private static async Task SeedStudentsAsync(AppDbContext dbContext)
     {
         if (await dbContext.Students.AnyAsync()) return;
 
         var groups = await dbContext.Groups.AsNoTracking().ToListAsync();
-        if (!groups.Any()) return;
+        var majors = await dbContext.Majors.AsNoTracking().ToListAsync();
+        if (!groups.Any() || !majors.Any()) return;
 
         var firstGroup = groups[0];
         var secondGroup = groups.Count > 1 ? groups[1] : groups[0];
         var thirdGroup = groups.Count > 2 ? groups[2] : groups[0];
+
+        var firstMajorId = firstGroup.MajorId > 0 ? firstGroup.MajorId : majors[0].Id;
+        var secondMajorId = secondGroup.MajorId > 0 ? secondGroup.MajorId : majors[0].Id;
+        var thirdMajorId = thirdGroup.MajorId > 0 ? thirdGroup.MajorId : majors[0].Id;
 
         var sampleStudents = new List<Student>
         {
@@ -133,7 +155,8 @@ public static class DatabaseInitializer
                 ThirdName = "علي",
                 LastName = "اليريمي",
                 AcademicId = "20241001",
-                AcademicYear = firstGroup.AcademicYear ?? "المستوى الثاني",
+                AcademicYear = firstGroup.AcademicYear ?? "سنة ثانية",
+                MajorId = firstMajorId,
                 GroupId = firstGroup.Id
             },
             new Student
@@ -143,7 +166,8 @@ public static class DatabaseInitializer
                 ThirdName = "حسن",
                 LastName = "المقطري",
                 AcademicId = "20241002",
-                AcademicYear = firstGroup.AcademicYear ?? "المستوى الثاني",
+                AcademicYear = firstGroup.AcademicYear ?? "سنة ثانية",
+                MajorId = firstMajorId,
                 GroupId = firstGroup.Id
             },
             new Student
@@ -153,7 +177,30 @@ public static class DatabaseInitializer
                 ThirdName = "سعيد",
                 LastName = "العبيدي",
                 AcademicId = "20241003",
-                AcademicYear = firstGroup.AcademicYear ?? "المستوى الثاني",
+                AcademicYear = firstGroup.AcademicYear ?? "سنة ثانية",
+                MajorId = firstMajorId,
+                GroupId = firstGroup.Id
+            },
+            new Student
+            {
+                FirstName = "زياد",
+                SecondName = "عادل",
+                ThirdName = "منصور",
+                LastName = "الآنسي",
+                AcademicId = "20241004",
+                AcademicYear = firstGroup.AcademicYear ?? "سنة ثانية",
+                MajorId = firstMajorId,
+                GroupId = firstGroup.Id
+            },
+            new Student
+            {
+                FirstName = "رغد",
+                SecondName = "نبيل",
+                ThirdName = "أحمد",
+                LastName = "السنحاني",
+                AcademicId = "20241005",
+                AcademicYear = firstGroup.AcademicYear ?? "سنة ثانية",
+                MajorId = firstMajorId,
                 GroupId = firstGroup.Id
             },
 
@@ -165,7 +212,8 @@ public static class DatabaseInitializer
                 ThirdName = "ناصر",
                 LastName = "الحميري",
                 AcademicId = "20232001",
-                AcademicYear = secondGroup.AcademicYear ?? "المستوى الثالث",
+                AcademicYear = secondGroup.AcademicYear ?? "سنة أولى",
+                MajorId = secondMajorId,
                 GroupId = secondGroup.Id
             },
             new Student
@@ -175,7 +223,8 @@ public static class DatabaseInitializer
                 ThirdName = "أمين",
                 LastName = "الشرعبي",
                 AcademicId = "20232002",
-                AcademicYear = secondGroup.AcademicYear ?? "المستوى الثالث",
+                AcademicYear = secondGroup.AcademicYear ?? "سنة أولى",
+                MajorId = secondMajorId,
                 GroupId = secondGroup.Id
             },
             new Student
@@ -185,7 +234,30 @@ public static class DatabaseInitializer
                 ThirdName = "صالح",
                 LastName = "الزبيري",
                 AcademicId = "20232003",
-                AcademicYear = secondGroup.AcademicYear ?? "المستوى الثالث",
+                AcademicYear = secondGroup.AcademicYear ?? "سنة أولى",
+                MajorId = secondMajorId,
+                GroupId = secondGroup.Id
+            },
+            new Student
+            {
+                FirstName = "مراد",
+                SecondName = "حسين",
+                ThirdName = "علي",
+                LastName = "الوصابي",
+                AcademicId = "20232004",
+                AcademicYear = secondGroup.AcademicYear ?? "سنة أولى",
+                MajorId = secondMajorId,
+                GroupId = secondGroup.Id
+            },
+            new Student
+            {
+                FirstName = "سارة",
+                SecondName = "ماجد",
+                ThirdName = "سالم",
+                LastName = "المذحجي",
+                AcademicId = "20232005",
+                AcademicYear = secondGroup.AcademicYear ?? "سنة أولى",
+                MajorId = secondMajorId,
                 GroupId = secondGroup.Id
             },
 
@@ -197,7 +269,8 @@ public static class DatabaseInitializer
                 ThirdName = "محمود",
                 LastName = "الهاشمي",
                 AcademicId = "20223001",
-                AcademicYear = thirdGroup.AcademicYear ?? "المستوى الرابع",
+                AcademicYear = thirdGroup.AcademicYear ?? "سنة ثالثة",
+                MajorId = thirdMajorId,
                 GroupId = thirdGroup.Id
             },
             new Student
@@ -207,7 +280,8 @@ public static class DatabaseInitializer
                 ThirdName = "حسين",
                 LastName = "الدبعي",
                 AcademicId = "20223002",
-                AcademicYear = thirdGroup.AcademicYear ?? "المستوى الرابع",
+                AcademicYear = thirdGroup.AcademicYear ?? "سنة ثالثة",
+                MajorId = thirdMajorId,
                 GroupId = thirdGroup.Id
             },
             new Student
@@ -217,7 +291,30 @@ public static class DatabaseInitializer
                 ThirdName = "كريم",
                 LastName = "المخلافي",
                 AcademicId = "20223003",
-                AcademicYear = thirdGroup.AcademicYear ?? "المستوى الرابع",
+                AcademicYear = thirdGroup.AcademicYear ?? "سنة ثالثة",
+                MajorId = thirdMajorId,
+                GroupId = thirdGroup.Id
+            },
+            new Student
+            {
+                FirstName = "إياد",
+                SecondName = "سمير",
+                ThirdName = "عبدالله",
+                LastName = "الهمداني",
+                AcademicId = "20223004",
+                AcademicYear = thirdGroup.AcademicYear ?? "سنة ثالثة",
+                MajorId = thirdMajorId,
+                GroupId = thirdGroup.Id
+            },
+            new Student
+            {
+                FirstName = "جنى",
+                SecondName = "هاني",
+                ThirdName = "فهد",
+                LastName = "الظاهري",
+                AcademicId = "20223005",
+                AcademicYear = thirdGroup.AcademicYear ?? "سنة ثالثة",
+                MajorId = thirdMajorId,
                 GroupId = thirdGroup.Id
             }
         };
@@ -309,7 +406,6 @@ public static class DatabaseInitializer
         var lecturesProp = dbContext.GetType().GetProperty("Lectures");
         if (lecturesProp == null) return;
 
-        // If a Lectures DbSet exists, seed basic lectures if empty
         if (lecturesProp.GetValue(dbContext) is IQueryable<object> existingQuery && existingQuery.Any())
             return;
 
@@ -333,5 +429,30 @@ public static class DatabaseInitializer
         if (gradesProp == null) return;
 
         await Task.CompletedTask;
+    }
+
+    // Seed initial teacher-student notes for the single default teacher
+    private static async Task SeedTeacherStudentNotesAsync(AppDbContext dbContext)
+    {
+        if (await dbContext.TeacherStudentNotes.AnyAsync()) return;
+
+        var teacher = await dbContext.Teachers.AsNoTracking().FirstOrDefaultAsync();
+        var students = await dbContext.Students.AsNoTracking().Take(3).ToListAsync();
+
+        if (teacher == null || !students.Any()) return;
+
+        var noteService = new TeacherStudentNoteService(dbContext);
+
+        await noteService.AddAsync(teacher.Id, students[0].Id, "مشاركة ممتازة في تطبيقات البرمجة الكائنية.", "Positive");
+
+        if (students.Count > 1)
+        {
+            await noteService.AddAsync(teacher.Id, students[1].Id, "بحاجة إلى مراجعة مفاهيم الربط في قواعد البيانات.", "General");
+        }
+
+        if (students.Count > 2)
+        {
+            await noteService.AddAsync(teacher.Id, students[2].Id, "يرجى الالتزام بمواعيد تسليم التكاليف العملية.", "Warning");
+        }
     }
 }

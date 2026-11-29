@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Controls;
 
 namespace Ostathi;
@@ -14,6 +15,7 @@ public class StudentDetailsPageViewModel : BaseViewModel
 {
     private readonly AppDbContext _dbContext;
     private readonly GroupSubjectService _groupSubjectService;
+    private readonly TeacherStudentNoteService _noteService;
 
     private int _studentId;
     public int StudentId
@@ -89,17 +91,20 @@ public class StudentDetailsPageViewModel : BaseViewModel
     public ICommand ClosePageCommand { get; }
     public ICommand SendWhatsAppCommand { get; }
     public ICommand AddNoteCommand { get; }
+    public ICommand DeleteNoteCommand { get; }
     public ICommand SelectSubjectCommand { get; }
 
     public StudentDetailsPageViewModel()
     {
         _dbContext = new AppDbContext();
         _groupSubjectService = new GroupSubjectService();
+        _noteService = new TeacherStudentNoteService(_dbContext);
 
         EditStudentCommand = new Command(async () => await OnEditStudentExecuted());
         ClosePageCommand = new Command(async () => await OnClosePageExecuted());
         SendWhatsAppCommand = new Command(async () => await OnSendWhatsAppExecuted());
         AddNoteCommand = new Command(async () => await OnAddNoteExecuted());
+        DeleteNoteCommand = new Command<StudentNoteItem>(async (note) => await OnDeleteNoteExecuted(note));
         SelectSubjectCommand = new Command<StudentSubjectItem>(async (subject) => await OnSelectSubjectExecuted(subject));
     }
 
@@ -108,7 +113,11 @@ public class StudentDetailsPageViewModel : BaseViewModel
         try
         {
             IsBusy = true;
-            StudentSubjectsList.Clear();
+
+            MainThread.BeginInvokeOnMainThread(() =>
+            {
+                StudentSubjectsList.Clear();
+            });
 
             var student = await _dbContext.Students
                 .AsNoTracking()
@@ -121,7 +130,21 @@ public class StudentDetailsPageViewModel : BaseViewModel
             AcademicId = string.IsNullOrWhiteSpace(student.AcademicId) ? "غير محدد" : student.AcademicId;
             PhoneNumber = "777000000";
             AcademicLevel = string.IsNullOrWhiteSpace(student.AcademicYear) ? "المستوى الأول" : student.AcademicYear;
-            MajorName = $"تخصص #{student.MajorId}";
+
+            if (student.MajorId > 0)
+            {
+                var major = await _dbContext.Majors
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(m => m.Id == student.MajorId);
+
+                MajorName = major != null && !string.IsNullOrWhiteSpace(major.Name)
+                    ? major.Name
+                    : $"تخصص #{student.MajorId}";
+            }
+            else
+            {
+                MajorName = "غير محدد";
+            }
 
             if (student.GroupId > 0)
             {
@@ -139,6 +162,8 @@ public class StudentDetailsPageViewModel : BaseViewModel
             {
                 GroupName = "بدون مجموعة";
             }
+
+            await LoadStudentNotesAsync();
         }
         catch (Exception ex)
         {
@@ -153,6 +178,29 @@ public class StudentDetailsPageViewModel : BaseViewModel
         }
     }
 
+    // Load persisted notes for the current student from SQLite via TeacherStudentNoteService
+    private async Task LoadStudentNotesAsync()
+    {
+        if (StudentId <= 0) return;
+
+        var notes = await _noteService.GetByStudentIdAsync(StudentId);
+
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            StudentNotesList.Clear();
+            foreach (var note in notes)
+            {
+                StudentNotesList.Add(new StudentNoteItem
+                {
+                    NoteId = note.Id,
+                    NoteContent = note.Content,
+                    DateString = note.CreatedAt.ToString("yyyy/MM/dd")
+                });
+            }
+        });
+    }
+
+    // Load only the real subjects assigned to the student's group and the student's actual records
     private async Task LoadStudentSubjectsAsync(int studentId, int groupId)
     {
         List<GroupSubject> groupSubjects = await _groupSubjectService.GetSubjectsForGroupAsync(groupId);
@@ -172,27 +220,67 @@ public class StudentDetailsPageViewModel : BaseViewModel
             .Where(g => g.StudentId == studentId && groupSubjectIds.Contains(g.GroupSubjectId))
             .ToDictionaryAsync(g => g.GroupSubjectId);
 
+        // Lecture.GroupSubjectId is required (int).
+        var lectureGroupSubjectMap = await _dbContext.Lectures
+            .AsNoTracking()
+            .Where(l => groupSubjectIds.Contains(l.GroupSubjectId))
+            .ToDictionaryAsync(l => l.Id, l => l.GroupSubjectId);
+
+        var studentAttendances = await _dbContext.Attendances
+            .AsNoTracking()
+            .Where(a => a.StudentId == studentId && a.Status == AttendanceStatus.Present)
+            .ToListAsync();
+
+        var attendedCountByGroupSubject = new Dictionary<int, int>();
+        foreach (var att in studentAttendances)
+        {
+            int gsId = att.GroupSubjectId > 0
+                ? att.GroupSubjectId
+                : (lectureGroupSubjectMap.TryGetValue(att.LectureId, out int mappedId) ? mappedId : 0);
+
+            if (gsId > 0 && groupSubjectIds.Contains(gsId))
+            {
+                attendedCountByGroupSubject[gsId] = attendedCountByGroupSubject.GetValueOrDefault(gsId) + 1;
+            }
+        }
+
+        var loadedItems = new List<StudentSubjectItem>();
+
         foreach (var gs in groupSubjects)
         {
-            subjectsMap.TryGetValue(gs.SubjectId, out var subjectEntity);
+            if (!subjectsMap.TryGetValue(gs.SubjectId, out var subjectEntity) || subjectEntity == null)
+                continue;
+
             gradesMap.TryGetValue(gs.Id, out var gradeRecord);
+            int presentLectures = attendedCountByGroupSubject.GetValueOrDefault(gs.Id);
 
             double total = gradeRecord != null
                 ? gradeRecord.Attendance + gradeRecord.Assignments + gradeRecord.Midterm + gradeRecord.Final
                 : 0;
 
-            StudentSubjectsList.Add(new StudentSubjectItem
+            string details = !string.IsNullOrWhiteSpace(gs.Notes)
+                ? gs.Notes
+                : (presentLectures > 0 ? $"حضور مسجل: {presentLectures} محاضرة" : subjectEntity.Description ?? string.Empty);
+
+            loadedItems.Add(new StudentSubjectItem
             {
                 SubjectId = gs.SubjectId,
                 GroupSubjectId = gs.Id,
                 GradeId = gradeRecord?.Id ?? 0,
-                SubjectName = !string.IsNullOrWhiteSpace(subjectEntity?.Name)
-                    ? subjectEntity.Name
-                    : $"مادة #{gs.SubjectId}",
-                TeacherOrDetails = "انقر لإدارة درجات المادة",
+                SubjectName = subjectEntity.Name,
+                TeacherOrDetails = details,
                 Grade = $"{total:0.#}/100"
             });
         }
+
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            StudentSubjectsList.Clear();
+            foreach (var item in loadedItems)
+            {
+                StudentSubjectsList.Add(item);
+            }
+        });
     }
 
     private async Task OnSelectSubjectExecuted(StudentSubjectItem subject)
@@ -248,6 +336,9 @@ public class StudentDetailsPageViewModel : BaseViewModel
 
     private async Task OnAddNoteExecuted()
     {
+        if (StudentId <= 0)
+            return;
+
         if (string.IsNullOrWhiteSpace(NewNoteText))
         {
             if (Shell.Current != null)
@@ -257,13 +348,73 @@ public class StudentDetailsPageViewModel : BaseViewModel
             return;
         }
 
-        StudentNotesList.Insert(0, new StudentNoteItem
+        try
         {
-            NoteContent = NewNoteText.Trim(),
-            DateString = DateTime.Now.ToString("yyyy/MM/dd")
-        });
+            int teacherId = await ResolveTeacherIdAsync();
+            await _noteService.AddAsync(teacherId, StudentId, NewNoteText.Trim(), "General");
 
-        NewNoteText = string.Empty;
+            NewNoteText = string.Empty;
+            await LoadStudentNotesAsync();
+        }
+        catch (Exception ex)
+        {
+            string errorMessage = ex.InnerException?.Message ?? ex.Message;
+            if (Shell.Current != null)
+            {
+                await Shell.Current.DisplayAlert("خطأ", $"تعذر حفظ الملاحظة: {errorMessage}", "OK");
+            }
+        }
+    }
+
+    private async Task OnDeleteNoteExecuted(StudentNoteItem? noteItem)
+    {
+        if (noteItem == null || noteItem.NoteId <= 0 || Shell.Current == null)
+            return;
+
+        bool confirm = await Shell.Current.DisplayAlert(
+            "تأكيد الحذف",
+            "هل تريد حذف هذه الملاحظة؟",
+            "حذف",
+            "إلغاء");
+
+        if (!confirm)
+            return;
+
+        try
+        {
+            bool deleted = await _noteService.DeleteAsync(noteItem.NoteId);
+            if (deleted)
+            {
+                await LoadStudentNotesAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            string errorMessage = ex.InnerException?.Message ?? ex.Message;
+            await Shell.Current.DisplayAlert("خطأ", $"تعذر حذف الملاحظة: {errorMessage}", "OK");
+        }
+    }
+
+    // Resolve the existing teacher ID from database or create a default teacher record if none exists
+    private async Task<int> ResolveTeacherIdAsync()
+    {
+        var teacher = await _dbContext.Teachers
+            .AsNoTracking()
+            .OrderBy(t => t.Id)
+            .FirstOrDefaultAsync();
+
+        if (teacher != null)
+            return teacher.Id;
+
+        var newTeacher = new Teacher
+        {
+            Name = "المدرس",
+            Phone = string.Empty
+        };
+
+        await _dbContext.Teachers.AddAsync(newTeacher);
+        await _dbContext.SaveChangesAsync();
+        return newTeacher.Id;
     }
 
     private async Task OnEditStudentExecuted()
@@ -295,6 +446,7 @@ public class StudentSubjectItem
 
 public class StudentNoteItem
 {
+    public int NoteId { get; set; }
     public string NoteContent { get; set; } = string.Empty;
     public string DateString { get; set; } = string.Empty;
 }

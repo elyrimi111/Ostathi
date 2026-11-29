@@ -46,6 +46,7 @@ namespace Ostathi.ViewModels
         private readonly LucterService _lecturesService;
 
         private int _currentGroupSubjectId;
+        private bool _isLoadingData;
 
         private int _groupId;
         public int GroupId
@@ -57,7 +58,10 @@ namespace Ostathi.ViewModels
                 {
                     _groupId = value;
                     OnPropertyChanged();
-                    _ = LoadDataAsync();
+                    if (_groupId > 0 && SubjectId > 0)
+                    {
+                        _ = LoadDataAsync();
+                    }
                 }
             }
         }
@@ -72,7 +76,10 @@ namespace Ostathi.ViewModels
                 {
                     _subjectId = value;
                     OnPropertyChanged();
-                    _ = LoadDataAsync();
+                    if (GroupId > 0 && _subjectId > 0)
+                    {
+                        _ = LoadDataAsync();
+                    }
                 }
             }
         }
@@ -124,12 +131,14 @@ namespace Ostathi.ViewModels
             RefreshCommand = new Command(async () => await LoadDataAsync());
         }
 
+        // Load group/subject info, ensure default lectures exist, and populate the display list.
         public async Task LoadDataAsync()
         {
+            if (GroupId <= 0 || SubjectId <= 0 || _isLoadingData) return;
+
             try
             {
-                if (GroupId <= 0 || SubjectId <= 0) return;
-
+                _isLoadingData = true;
                 IsBusy = true;
 
                 var group = await _dbContext.Groups
@@ -204,9 +213,11 @@ namespace Ostathi.ViewModels
             finally
             {
                 IsBusy = false;
+                _isLoadingData = false;
             }
         }
 
+        // Toggle whether a lecture has been taken and persist it in GroupSubjectLucters.
         private async Task ToggleTakenAsync(SubjectGroupLectureDisplayItem? item)
         {
             if (item == null || _currentGroupSubjectId <= 0) return;
@@ -235,6 +246,7 @@ namespace Ostathi.ViewModels
                 }
 
                 await _dbContext.SaveChangesAsync();
+                MessengerService.NotifyLectureAdded();
 
                 MainThread.BeginInvokeOnMainThread(() =>
                 {

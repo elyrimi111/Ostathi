@@ -1,6 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Input;
+using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Controls;
 using Ostathi.Services;
 
@@ -9,7 +13,9 @@ namespace Ostathi;
 public class AddaUpdateStudentsViewModel : BaseViewModel, IQueryAttributable
 {
     private readonly StudentService _studentService;
+    private readonly TeacherStudentNoteService _noteService;
     private int _studentId = 0; // Holds the ID for update operations (0 for new student)
+    private int _currentTeacherId = 1; // Default teacher ID; update with active logged-in teacher ID if available
 
     private string _firstName = string.Empty;
     private string _secondName = string.Empty;
@@ -22,6 +28,10 @@ public class AddaUpdateStudentsViewModel : BaseViewModel, IQueryAttributable
     private string? _selectedGroupText;
     private int _groupId;
     private int _majorId;
+
+    private string _newNoteContent = string.Empty;
+    private string? _selectedNoteCategory = "General";
+    private bool _hasStudentNotesSection;
 
     public string FirstName
     {
@@ -59,7 +69,7 @@ public class AddaUpdateStudentsViewModel : BaseViewModel, IQueryAttributable
         set => SetProperty(ref _phoneNumber, value);
     }
 
-    // For select Major in the variable 
+    // For select Major in the variable
     public string? SelectedMajor
     {
         get => _selectedMajor;
@@ -115,23 +125,58 @@ public class AddaUpdateStudentsViewModel : BaseViewModel, IQueryAttributable
         set => SetProperty(ref _groupId, value);
     }
 
+    // Teacher-student note fields
+    public string NewNoteContent
+    {
+        get => _newNoteContent;
+        set => SetProperty(ref _newNoteContent, value);
+    }
+
+    public string? SelectedNoteCategory
+    {
+        get => _selectedNoteCategory;
+        set => SetProperty(ref _selectedNoteCategory, value);
+    }
+
+    // Show notes section when editing an existing student
+    public bool HasStudentNotesSection
+    {
+        get => _hasStudentNotesSection;
+        set => SetProperty(ref _hasStudentNotesSection, value);
+    }
+
+    public ObservableCollection<TeacherStudentNote> StudentNotes { get; } = new();
+
     public ICommand SaveCommand { get; }
     public ICommand CancelCommand { get; }
+    public ICommand AddNoteCommand { get; }
+    public ICommand DeleteNoteCommand { get; }
 
-    // Inject StudentService automatically via Dependency Injection
-    public AddaUpdateStudentsViewModel(StudentService studentService)
+    // Inject StudentService and TeacherStudentNoteService via Dependency Injection
+    public AddaUpdateStudentsViewModel(StudentService studentService, TeacherStudentNoteService? noteService = null)
     {
         _studentService = studentService;
+        _noteService = noteService ?? new TeacherStudentNoteService();
+
         SaveCommand = new Command(OnSave);
         CancelCommand = new Command(OnCancel);
+        AddNoteCommand = new Command(async () => await OnAddNoteAsync());
+        DeleteNoteCommand = new Command<TeacherStudentNote>(async (note) => await OnDeleteNoteAsync(note));
     }
 
     // Receives query navigation parameters to populate data when editing an existing student
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
+        if (query.TryGetValue("TeacherId", out var teacherIdObj) && teacherIdObj is int tId && tId > 0)
+        {
+            _currentTeacherId = tId;
+        }
+
         if (query.TryGetValue("Student", out var studentObj) && studentObj is Student student)
         {
             _studentId = student.Id;
+            HasStudentNotesSection = _studentId > 0;
+
             FirstName = student.FirstName;
             SecondName = student.SecondName;
             ThirdName = student.ThirdName;
@@ -140,7 +185,7 @@ public class AddaUpdateStudentsViewModel : BaseViewModel, IQueryAttributable
             GroupId = student.GroupId;
             MajorId = student.MajorId;
             SelectedYear = student.AcademicYear;
-            
+
             // Map GroupId back to Picker text
             SelectedGroupText = student.GroupId switch
             {
@@ -158,6 +203,101 @@ public class AddaUpdateStudentsViewModel : BaseViewModel, IQueryAttributable
                 3 => "هندسة البرمجيات (SE)",
                 _ => null
             };
+
+            if (_studentId > 0)
+            {
+                _ = LoadStudentNotesAsync();
+            }
+        }
+    }
+
+    private async Task LoadStudentNotesAsync()
+    {
+        if (_studentId <= 0) return;
+
+        try
+        {
+            var notes = await _noteService.GetByStudentIdAsync(_studentId);
+            MainThread.BeginInvokeOnMainThread(() =>
+            {
+                StudentNotes.Clear();
+                foreach (var note in notes)
+                {
+                    StudentNotes.Add(note);
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            if (Shell.Current != null)
+            {
+                await Shell.Current.DisplayAlert("Database Error", $"Failed to load notes: {ex.Message}", "OK");
+            }
+        }
+    }
+
+    private async Task OnAddNoteAsync()
+    {
+        if (_studentId <= 0)
+        {
+            if (Shell.Current != null)
+            {
+                await Shell.Current.DisplayAlert("Info", "Save the student first before adding notes.", "OK");
+            }
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(NewNoteContent))
+        {
+            if (Shell.Current != null)
+            {
+                await Shell.Current.DisplayAlert("Warning", "Please enter note text first.", "OK");
+            }
+            return;
+        }
+
+        try
+        {
+            string category = string.IsNullOrWhiteSpace(SelectedNoteCategory) ? "General" : SelectedNoteCategory!;
+            await _noteService.AddAsync(_currentTeacherId, _studentId, NewNoteContent, category);
+
+            NewNoteContent = string.Empty;
+            await LoadStudentNotesAsync();
+        }
+        catch (Exception ex)
+        {
+            string errorDetails = ex.InnerException?.Message ?? ex.Message;
+            if (Shell.Current != null)
+            {
+                await Shell.Current.DisplayAlert("Database Error", $"Failed to add note: {errorDetails}", "OK");
+            }
+        }
+    }
+
+    private async Task OnDeleteNoteAsync(TeacherStudentNote? note)
+    {
+        if (note == null || Shell.Current == null) return;
+
+        bool confirm = await Shell.Current.DisplayAlert(
+            "Confirm Delete",
+            "Do you want to delete this note?",
+            "Delete",
+            "Cancel");
+
+        if (!confirm) return;
+
+        try
+        {
+            bool deleted = await _noteService.DeleteAsync(note.Id);
+            if (deleted)
+            {
+                await LoadStudentNotesAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            string errorDetails = ex.InnerException?.Message ?? ex.Message;
+            await Shell.Current.DisplayAlert("Database Error", $"Failed to delete note: {errorDetails}", "OK");
         }
     }
 

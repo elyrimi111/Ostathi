@@ -25,7 +25,10 @@ public class LectureDetailsViewModel : BaseViewModel
         {
             _lectureId = value;
             OnPropertyChanged();
-            _ = LoadLectureDetailsAsync();
+            if (_lectureId > 0)
+            {
+                _ = LoadLectureDetailsAsync();
+            }
         }
     }
 
@@ -124,9 +127,10 @@ public class LectureDetailsViewModel : BaseViewModel
         item.Status = status;
     }
 
-    private async Task LoadLectureDetailsAsync()
+    // Load lecture metadata, group-subject info, and student attendance records.
+    public async Task LoadLectureDetailsAsync()
     {
-        if (LectureId <= 0) return;
+        if (LectureId <= 0 || IsBusy) return;
 
         IsBusy = true;
         try
@@ -137,25 +141,28 @@ public class LectureDetailsViewModel : BaseViewModel
             if (requestedLecture == null) return;
 
             var groupSubjectLink = await _context.GroupSubjectLucters
+                .AsNoTracking()
                 .FirstOrDefaultAsync(x => x.LectureId == requestedLecture.Id);
 
             _currentLecture = requestedLecture;
             LectureNumber = _currentLecture.LectureNumber > 0 ? _currentLecture.LectureNumber : 1;
-            GroupSubjectId = _currentLecture.GroupSubjectId ?? 0;
+            GroupSubjectId = _currentLecture.GroupSubjectId;
             HallName = _currentLecture.HallName;
             IsTaken = groupSubjectLink?.IsTaken ?? false;
 
             _currentLecture.DayOfWeek = ScheduleService.ToOstathiWeekDay(LectureDate.DayOfWeek);
             _currentLecture.LectureDate = LectureDate;
 
-            if (_currentLecture.GroupSubjectId.HasValue)
+            if (_currentLecture.GroupSubjectId > 0)
             {
                 var groupSubject = await _context.GroupSubjects
-                    .FirstOrDefaultAsync(gs => gs.Id == _currentLecture.GroupSubjectId.Value);
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(gs => gs.Id == _currentLecture.GroupSubjectId);
 
                 if (groupSubject != null)
                 {
                     var subject = await _context.Subjects
+                        .AsNoTracking()
                         .FirstOrDefaultAsync(s => s.Id == groupSubject.SubjectId);
                     SubjectName = subject?.Name ?? string.Empty;
 
@@ -186,15 +193,18 @@ public class LectureDetailsViewModel : BaseViewModel
         }
     }
 
+    // Load students in the group and merge their saved attendance records for this lecture.
     private async Task LoadGroupStudentsAttendanceAsync(int groupId, int lectureId)
     {
         var students = await _context.Students
+            .AsNoTracking()
             .Where(s => s.GroupId == groupId)
             .OrderBy(s => s.FirstName)
             .ThenBy(s => s.SecondName)
             .ToListAsync();
 
         var existingRecords = await _context.Attendances
+            .AsNoTracking()
             .Where(a => a.LectureId == lectureId)
             .ToListAsync();
 
@@ -223,6 +233,7 @@ public class LectureDetailsViewModel : BaseViewModel
         });
     }
 
+    // Save lecture updates, taken status, and student attendance records.
     private async Task SaveChangesAsync()
     {
         if (_currentLecture == null) return;

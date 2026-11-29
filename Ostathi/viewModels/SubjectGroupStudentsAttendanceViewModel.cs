@@ -172,10 +172,10 @@ namespace Ostathi.ViewModels
 
                     if (takenLectureIds.Count > 0)
                     {
+                        // Lecture.GroupSubjectId is required (int).
                         conductedLectures = await _dbContext.Lectures
                             .AsNoTracking()
-                            .Where(l => l.GroupSubjectId.HasValue &&
-                                        l.GroupSubjectId.Value == groupSubject.Id &&
+                            .Where(l => l.GroupSubjectId == groupSubject.Id &&
                                         !l.IsCancelled &&
                                         takenLectureIds.Contains(l.Id))
                             .ToListAsync();

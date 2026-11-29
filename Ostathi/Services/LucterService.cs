@@ -17,11 +17,13 @@ public class LucterService
 {
     private readonly AppDbContext _context;
 
+    // Initialize the lecture service with the database context.
     public LucterService(AppDbContext context)
     {
         _context = context;
     }
 
+    // Retrieve all lectures ordered by lecture number and start time.
     public async Task<List<Lecture>> GetAllLecturesAsync()
     {
         return await _context.Lectures
@@ -30,27 +32,33 @@ public class LucterService
             .ToListAsync();
     }
 
+    // Retrieve a single lecture by its ID.
     public async Task<Lecture?> GetLectureByIdAsync(int id)
     {
         return await _context.Lectures.FindAsync(id);
     }
 
+    // Retrieve all lectures assigned to a specific GroupSubject link.
     public async Task<List<Lecture>> GetLecturesByGroupSubjectIdAsync(int groupSubjectId)
     {
+        if (groupSubjectId <= 0)
+            return new List<Lecture>();
+
         return await _context.Lectures
-            .Where(l => l.GroupSubjectId.HasValue && l.GroupSubjectId.Value == groupSubjectId)
+            .Where(l => l.GroupSubjectId == groupSubjectId)
             .OrderBy(l => l.LectureNumber)
             .ThenBy(l => l.LectureDate)
             .ToListAsync();
     }
 
+    // Generate default weekly lectures and corresponding GroupSubjectLucters records.
     public async Task GenerateDefaultLecturesAsync(int groupSubjectId, int count = 12)
     {
         if (groupSubjectId <= 0 || count <= 0)
             return;
 
         var existingCount = await _context.Lectures
-            .CountAsync(l => l.GroupSubjectId.HasValue && l.GroupSubjectId.Value == groupSubjectId);
+            .CountAsync(l => l.GroupSubjectId == groupSubjectId);
 
         if (existingCount >= count)
             return;
@@ -100,11 +108,19 @@ public class LucterService
         MessengerService.NotifyLectureAdded();
     }
 
+    // Add a new lecture record to the database.
     public async Task<int> AddLectureAsync(Lecture lecture)
     {
+        if (lecture == null)
+            throw new ArgumentNullException(nameof(lecture));
+
+        if (lecture.GroupSubjectId <= 0)
+            throw new ArgumentException("GroupSubjectId is required.", nameof(lecture));
+
         if (lecture.LectureNumber <= 0)
         {
             int maxNumber = await _context.Lectures
+                .Where(l => l.GroupSubjectId == lecture.GroupSubjectId)
                 .Select(l => (int?)l.LectureNumber)
                 .MaxAsync() ?? 0;
 
@@ -120,8 +136,12 @@ public class LucterService
         return await _context.SaveChangesAsync();
     }
 
+    // Update an existing lecture record in the database.
     public async Task<int> UpdateLectureAsync(Lecture lecture)
     {
+        if (lecture == null)
+            throw new ArgumentNullException(nameof(lecture));
+
         var existingLecture = await GetLectureByIdAsync(lecture.Id);
 
         if (existingLecture != null)
@@ -129,7 +149,12 @@ public class LucterService
             existingLecture.LectureNumber = lecture.LectureNumber > 0
                 ? lecture.LectureNumber
                 : existingLecture.LectureNumber;
-            existingLecture.GroupSubjectId = lecture.GroupSubjectId;
+
+            if (lecture.GroupSubjectId > 0)
+            {
+                existingLecture.GroupSubjectId = lecture.GroupSubjectId;
+            }
+
             existingLecture.DayOfWeek = lecture.DayOfWeek != default
                 ? lecture.DayOfWeek
                 : ScheduleService.ToOstathiWeekDay(lecture.LectureDate.DayOfWeek);
@@ -148,6 +173,7 @@ public class LucterService
         return await _context.SaveChangesAsync();
     }
 
+    // Save a new or updated lecture and notify listeners.
     public async Task<int> SaveLectureAsync(Lecture lecture)
     {
         int result = lecture.Id == 0
@@ -158,6 +184,7 @@ public class LucterService
         return result;
     }
 
+    // Delete a lecture and notify listeners.
     public async Task<int> DeleteLectureAsync(Lecture lecture)
     {
         var tracked = await GetLectureByIdAsync(lecture.Id);
@@ -167,6 +194,7 @@ public class LucterService
         return result;
     }
 
+    // Persist lecture updates, GroupSubjectLucters status, and student attendance records.
     public async Task<LectureSaveResult> SaveLectureAttendanceAndStatusAsync(
         Lecture lecture,
         int groupSubjectId,
@@ -178,7 +206,17 @@ public class LucterService
     {
         try
         {
-            lecture.GroupSubjectId = groupSubjectId > 0 ? groupSubjectId : null;
+            int targetGroupSubjectId = groupSubjectId > 0 ? groupSubjectId : lecture.GroupSubjectId;
+            if (targetGroupSubjectId <= 0)
+            {
+                return new LectureSaveResult
+                {
+                    Success = false,
+                    ErrorMessage = "Valid GroupSubjectId is required."
+                };
+            }
+
+            lecture.GroupSubjectId = targetGroupSubjectId;
             lecture.HallName = hallName;
             lecture.DayOfWeek = dayOfWeek;
             lecture.LectureDate = lectureDate;
@@ -187,26 +225,24 @@ public class LucterService
 
             int lectureNum = lecture.LectureNumber > 0 ? lecture.LectureNumber : 1;
 
-            if (lecture.GroupSubjectId.HasValue)
-            {
-                var link = await _context.GroupSubjectLucters
-                    .FirstOrDefaultAsync(x => x.LectureId == lecture.Id);
+            var link = await _context.GroupSubjectLucters
+                .FirstOrDefaultAsync(x => x.LectureId == lecture.Id);
 
-                if (link != null)
+            if (link != null)
+            {
+                link.GroupSubjectId = targetGroupSubjectId;
+                link.IsTaken = isTaken;
+                link.LectureNumber = lectureNum;
+            }
+            else
+            {
+                await _context.GroupSubjectLucters.AddAsync(new GroupSubjectLucters
                 {
-                    link.IsTaken = isTaken;
-                    link.LectureNumber = lectureNum;
-                }
-                else
-                {
-                    await _context.GroupSubjectLucters.AddAsync(new GroupSubjectLucters
-                    {
-                        GroupSubjectId = lecture.GroupSubjectId.Value,
-                        LectureId = lecture.Id,
-                        LectureNumber = lectureNum,
-                        IsTaken = isTaken
-                    });
-                }
+                    GroupSubjectId = targetGroupSubjectId,
+                    LectureId = lecture.Id,
+                    LectureNumber = lectureNum,
+                    IsTaken = isTaken
+                });
             }
 
             var existingRecords = await _context.Attendances
@@ -221,6 +257,7 @@ public class LucterService
                 {
                     existingRecord.Status = item.Status;
                     existingRecord.Date = lectureDate;
+                    existingRecord.GroupSubjectId = targetGroupSubjectId;
                 }
                 else
                 {
@@ -228,6 +265,7 @@ public class LucterService
                     {
                         StudentId = item.StudentId,
                         LectureId = lecture.Id,
+                        GroupSubjectId = targetGroupSubjectId,
                         Status = item.Status,
                         Date = lectureDate
                     });

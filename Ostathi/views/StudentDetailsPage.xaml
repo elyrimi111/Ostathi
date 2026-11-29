@@ -64,10 +64,10 @@
             </Border>
 
             <!-- ========================================== -->
-            <!-- 2. قائمة المواد الدراسية التفاعلية -->
+            <!-- 2. قائمة المواد الدراسية الفعلية للطالب -->
             <!-- ========================================== -->
             <VerticalStackLayout Spacing="8">
-                <Label Text="المواد الدراسية (اضغط على المادة لإدارة درجاتها):" FontSize="14" FontAttributes="Bold" TextColor="{StaticResource AccentYellow}" />
+                <Label Text="المواد الدراسية:" FontSize="14" FontAttributes="Bold" TextColor="{StaticResource AccentYellow}" />
                 
                 <CollectionView ItemsSource="{Binding StudentSubjectsList}">
                     <CollectionView.ItemTemplate>
@@ -81,7 +81,7 @@
                                 <Grid ColumnDefinitions="*, Auto" VerticalOptions="Center">
                                     <VerticalStackLayout Grid.Column="0" Spacing="4">
                                         <Label Text="{Binding SubjectName}" FontSize="14" FontAttributes="Bold" TextColor="{StaticResource TextPrimary}" />
-                                        <Label Text="{Binding TeacherOrDetails, FallbackValue='اضغط هنا لإدخال وتعديل الدرجات'}" FontSize="11" TextColor="{StaticResource TextSecondary}" />
+                                        <Label Text="{Binding TeacherOrDetails}" FontSize="11" TextColor="{StaticResource TextSecondary}" />
                                     </VerticalStackLayout>
                                     
                                     <Border Grid.Column="1" BackgroundColor="#1E2A38" StrokeShape="RoundRectangle 8" Padding="8,4">
@@ -130,9 +130,19 @@
                     <CollectionView.ItemTemplate>
                         <DataTemplate>
                             <Border BackgroundColor="{StaticResource DarkSurface}" StrokeShape="RoundRectangle 10" Padding="10" Margin="0,0,0,4">
-                                <Grid ColumnDefinitions="*, Auto" VerticalOptions="Center">
+                                <Grid ColumnDefinitions="*, Auto, Auto" ColumnSpacing="8" VerticalOptions="Center">
                                     <Label Grid.Column="0" Text="{Binding NoteContent}" FontSize="12" TextColor="{StaticResource TextPrimary}" VerticalOptions="Center"/>
                                     <Label Grid.Column="1" Text="{Binding DateString}" FontSize="10" TextColor="{StaticResource TextSecondary}" VerticalOptions="Center"/>
+                                    <Button Grid.Column="2"
+                                            Text="🗑"
+                                            FontSize="11"
+                                            BackgroundColor="Transparent"
+                                            TextColor="{StaticResource TextSecondary}"
+                                            Padding="4,0"
+                                            HeightRequest="28"
+                                            WidthRequest="28"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type local:StudentDetailsPageViewModel}}, Path=DeleteNoteCommand}"
+                                            CommandParameter="{Binding .}"/>
                                 </Grid>
                             </Border>
                         </DataTemplate>

@@ -112,11 +112,12 @@ namespace Ostathi
                 string subjectName = string.Empty;
                 string groupName = string.Empty;
 
-                if (upcomingLecture.GroupSubjectId.HasValue)
+                // GroupSubjectId is non-nullable int on Lecture.
+                if (upcomingLecture.GroupSubjectId > 0)
                 {
                     var groupSubject = await _dbContext.GroupSubjects
                         .AsNoTracking()
-                        .FirstOrDefaultAsync(gs => gs.Id == upcomingLecture.GroupSubjectId.Value);
+                        .FirstOrDefaultAsync(gs => gs.Id == upcomingLecture.GroupSubjectId);
 
                     if (groupSubject != null)
                     {
