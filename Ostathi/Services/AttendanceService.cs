@@ -21,7 +21,7 @@ public class AttendanceService
     }
 
     // Find attendance record by ID (used internally for updating)
-    public async Task<Attendance> GetAttendanceByIdAsync(int id)
+    public async Task<Attendance?> GetAttendanceByIdAsync(int id)
     {
         return await _context.Attendances.FindAsync(id);
     }
@@ -42,6 +42,14 @@ public class AttendanceService
             .ToListAsync();
     }
 
+    // Get attendance records by GroupSubject ID
+    public async Task<List<Attendance>> GetAttendancesByGroupSubjectAsync(int groupSubjectId)
+    {
+        return await _context.Attendances
+            .Where(a => a.GroupSubjectId == groupSubjectId)
+            .ToListAsync();
+    }
+
     // Dedicated method for adding an attendance record only
     public async Task<int> AddAttendanceAsync(Attendance attendance)
     {
@@ -53,14 +61,16 @@ public class AttendanceService
     public async Task<int> UpdateAttendanceAsync(Attendance attendance)
     {
         var existingAttendance = await GetAttendanceByIdAsync(attendance.Id);
-        
+
         if (existingAttendance != null)
         {
             // Update properties of the tracked entity to prevent tracking conflicts
             existingAttendance.LectureId = attendance.LectureId;
             existingAttendance.StudentId = attendance.StudentId;
+            existingAttendance.GroupSubjectId = attendance.GroupSubjectId;
             existingAttendance.Date = attendance.Date;
             existingAttendance.Time = attendance.Time;
+            existingAttendance.Status = attendance.Status;
         }
         else
         {
@@ -87,10 +97,10 @@ public class AttendanceService
                 // Call update method
                 result = await UpdateAttendanceAsync(attendance);
             }
-            
+
             return result;
         }
-        catch (Microsoft.EntityFrameworkCore.DbUpdateException ex)
+        catch (DbUpdateException ex)
         {
             var innerMessage = ex.InnerException != null ? ex.InnerException.Message : ex.Message;
             System.Diagnostics.Debug.WriteLine($"DB ERROR: {innerMessage}");

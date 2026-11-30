@@ -227,7 +227,7 @@ public class LectureDetailsViewModel : BaseViewModel
                     StudentId = student.Id,
                     FullName = displayName,
                     PhoneNumber = student.AcademicId ?? string.Empty,
-                    Status = attendanceRecord?.Status ?? AttendanceStatus.Present
+                    Status = attendanceRecord?.Status ?? AttendanceStatus.Unspecified
                 });
             }
         });

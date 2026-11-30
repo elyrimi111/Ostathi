@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="Ostathi.AttendanceLectureCardView"
+             x:Name="CardRoot">
+
+    <Border BackgroundColor="{StaticResource DarkSurface}"
+            StrokeShape="RoundRectangle 16"
+            StrokeThickness="0"
+            Padding="16"
+            Margin="0,0,0,8">
+
+        <VerticalStackLayout Spacing="10">
+
+            <!-- Lecture Details -->
+            <Grid ColumnDefinitions="*, Auto">
+                <VerticalStackLayout Grid.Column="0" Spacing="3">
+                    <Label Text="{Binding CardTitle, Source={x:Reference CardRoot}, FallbackValue='محاضرة'}"
+                           FontSize="15"
+                           FontAttributes="Bold"
+                           TextColor="{StaticResource TextPrimary}" />
+                    <Label Text="{Binding LectureDate, Source={x:Reference CardRoot}, StringFormat='التاريخ: {0:yyyy/MM/dd}'}"
+                           FontSize="12"
+                           TextColor="{StaticResource TextSecondary}" />
+                </VerticalStackLayout>
+
+                <HorizontalStackLayout Grid.Column="1" Spacing="6" VerticalOptions="Center">
+                    <Label Text="{Binding HallName, Source={x:Reference CardRoot}, StringFormat='القاعة: {0}'}"
+                           FontSize="12"
+                           TextColor="{StaticResource TextSecondary}" />
+                    <Label Text="-"
+                           FontSize="12"
+                           TextColor="{StaticResource TextSecondary}" />
+                    <Label Text="{Binding Day, Source={x:Reference CardRoot}}"
+                           FontSize="12"
+                           TextColor="{StaticResource AccentYellow}" />
+                </HorizontalStackLayout>
+            </Grid>
+
+            <!-- 3 Direct 1-Click Status Buttons -->
+            <HorizontalStackLayout Spacing="8" HorizontalOptions="FillAndExpand">
+
+                <!-- Present Button -->
+                <Button Text="حاضر"
+                        FontSize="12"
+                        FontAttributes="Bold"
+                        CornerRadius="10"
+                        HeightRequest="36"
+                        HorizontalOptions="FillAndExpand"
+                        Command="{Binding PresentCommand, Source={x:Reference CardRoot}}"
+                        CommandParameter="{Binding Item, Source={x:Reference CardRoot}}">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding Status, Source={x:Reference CardRoot}}" Value="Present">
+                            <Setter Property="BackgroundColor" Value="{StaticResource AccentYellow}" />
+                            <Setter Property="TextColor" Value="{StaticResource DarkBackground}" />
+                        </DataTrigger>
+                        <DataTrigger TargetType="Button" Binding="{Binding Status, Source={x:Reference CardRoot}}" Value="Unspecified">
+                            <Setter Property="BackgroundColor" Value="#1E2A38" />
+                            <Setter Property="TextColor" Value="{StaticResource TextSecondary}" />
+                        </DataTrigger>
+                        <DataTrigger TargetType="Button" Binding="{Binding Status, Source={x:Reference CardRoot}}" Value="Absent">
+                            <Setter Property="BackgroundColor" Value="#1E2A38" />
+                            <Setter Property="TextColor" Value="{StaticResource TextSecondary}" />
+                        </DataTrigger>
+                        <DataTrigger TargetType="Button" Binding="{Binding Status, Source={x:Reference CardRoot}}" Value="Excused">
+                            <Setter Property="BackgroundColor" Value="#1E2A38" />
+                            <Setter Property="TextColor" Value="{StaticResource TextSecondary}" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+
+                <!-- Absent Button -->
+                <Button Text="غائب"
+                        FontSize="12"
+                        FontAttributes="Bold"
+                        CornerRadius="10"
+                        HeightRequest="36"
+                        HorizontalOptions="FillAndExpand"
+                        Command="{Binding AbsentCommand, Source={x:Reference CardRoot}}"
+                        CommandParameter="{Binding Item, Source={x:Reference CardRoot}}">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding Status, Source={x:Reference CardRoot}}" Value="Absent">
+                            <Setter Property="BackgroundColor" Value="#FF6B6B" />
+                            <Setter Property="TextColor" Value="White" />
+                        </DataTrigger>
+                        <DataTrigger TargetType="Button" Binding="{Binding Status, Source={x:Reference CardRoot}}" Value="Unspecified">
+                            <Setter Property="BackgroundColor" Value="#1E2A38" />
+                            <Setter Property="TextColor" Value="{StaticResource TextSecondary}" />
+                        </DataTrigger>
+                        <DataTrigger TargetType="Button" Binding="{Binding Status, Source={x:Reference CardRoot}}" Value="Present">
+                            <Setter Property="BackgroundColor" Value="#1E2A38" />
+                            <Setter Property="TextColor" Value="{StaticResource TextSecondary}" />
+                        </DataTrigger>
+                        <DataTrigger TargetType="Button" Binding="{Binding Status, Source={x:Reference CardRoot}}" Value="Excused">
+                            <Setter Property="BackgroundColor" Value="#1E2A38" />
+                            <Setter Property="TextColor" Value="{StaticResource TextSecondary}" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+
+                <!-- Excused Button -->
+                <Button Text="مستأذن"
+                        FontSize="12"
+                        FontAttributes="Bold"
+                        CornerRadius="10"
+                        HeightRequest="36"
+                        HorizontalOptions="FillAndExpand"
+                        Command="{Binding ExcusedCommand, Source={x:Reference CardRoot}}"
+                        CommandParameter="{Binding Item, Source={x:Reference CardRoot}}">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding Status, Source={x:Reference CardRoot}}" Value="Excused">
+                            <Setter Property="BackgroundColor" Value="#FFA500" />
+                            <Setter Property="TextColor" Value="{StaticResource DarkBackground}" />
+                        </DataTrigger>
+                        <DataTrigger TargetType="Button" Binding="{Binding Status, Source={x:Reference CardRoot}}" Value="Unspecified">
+                            <Setter Property="BackgroundColor" Value="#1E2A38" />
+                            <Setter Property="TextColor" Value="{StaticResource TextSecondary}" />
+                        </DataTrigger>
+                        <DataTrigger TargetType="Button" Binding="{Binding Status, Source={x:Reference CardRoot}}" Value="Present">
+                            <Setter Property="BackgroundColor" Value="#1E2A38" />
+                            <Setter Property="TextColor" Value="{StaticResource TextSecondary}" />
+                        </DataTrigger>
+                        <DataTrigger TargetType="Button" Binding="{Binding Status, Source={x:Reference CardRoot}}" Value="Absent">
+                            <Setter Property="BackgroundColor" Value="#1E2A38" />
+                            <Setter Property="TextColor" Value="{StaticResource TextSecondary}" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+
+            </HorizontalStackLayout>
+
+        </VerticalStackLayout>
+    </Border>
+
+</ContentView>

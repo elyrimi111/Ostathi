@@ -9,18 +9,21 @@ public class Attendance
     [Key]
     public int Id { get; set; }
 
-    [ForeignKey("Lecture")]
+    [ForeignKey(nameof(Lecture))]
     public int LectureId { get; set; }
+    public Lecture? Lecture { get; set; }
 
-    [ForeignKey("Student")]
+    [ForeignKey(nameof(Student))]
     public int StudentId { get; set; }
+    public Student? Student { get; set; }
 
-    public DateTime Date { get; set; } = DateTime.Now.Date;
+    public int GroupSubjectId { get; set; }
+    public GroupSubject? GroupSubject { get; set; }
+
+    public DateTime Date { get; set; } = DateTime.Today;
 
     public TimeSpan Time { get; set; }
 
-    public AttendanceStatus Status { get; set; } = AttendanceStatus.Present;
-
-    public int GroupSubjectId { get; set; }
-
+    // Default to unspecified until an explicit attendance status is chosen
+    public AttendanceStatus Status { get; set; } = AttendanceStatus.Unspecified;
 }

@@ -106,6 +106,8 @@
     <MauiXaml Include="viewModels/GroupSubjectStudentsPage.xaml" />
     <MauiXaml Include="views/GroupSubjectStudentsPage.xaml" />
     <Compile Remove="viewModels/GroupSubjectStudentsPage.xaml.cs" />
+    <MauiXaml Include="views/AttendanceLectureCardView.xaml" />
+    <MauiXaml Include="views/SubjectGroupLectureCardView.xaml" />
   </ItemGroup>
   <ItemGroup>
     <MauiImage Include="Resources\Images\*" />

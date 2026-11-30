@@ -18,6 +18,7 @@ namespace Ostathi.ViewModels
     {
         private readonly AppDbContext _dbContext;
         private readonly StudentService _studentService;
+        private bool _isLoading;
 
         private int _groupId;
         public int GroupId
@@ -148,8 +149,12 @@ namespace Ostathi.ViewModels
 
         public async Task LoadAttendanceDataAsync(int groupId, int subjectId)
         {
+            if (groupId <= 0 || subjectId <= 0 || _isLoading) return;
+
             try
             {
+                _isLoading = true;
+
                 var group = await _dbContext.Groups.FindAsync(groupId);
                 var subject = await _dbContext.Subjects.FindAsync(subjectId);
 
@@ -226,6 +231,10 @@ namespace Ostathi.ViewModels
                 {
                     await Shell.Current.DisplayAlert("خطأ", $"فشل تحميل بيانات الحضور: {ex.Message}", "موافق");
                 }
+            }
+            finally
+            {
+                _isLoading = false;
             }
         }
     }

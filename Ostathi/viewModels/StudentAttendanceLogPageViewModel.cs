@@ -63,7 +63,7 @@ public class StudentAttendanceLogPageViewModel : BaseViewModel
     private string _day = "السبت";
     public string Day { get => _day; set => SetProperty(ref _day, value); }
 
-    private DateTime _lectureDate = DateTime.Now;
+    private DateTime _lectureDate = DateTime.Today;
     public DateTime LectureDate { get => _lectureDate; set => SetProperty(ref _lectureDate, value); }
 
     private string _majorName = "هندسة البرمجيات";
@@ -122,7 +122,7 @@ public class StudentAttendanceLogPageViewModel : BaseViewModel
         }
     }
 
-    private async Task LoadDataAsync()
+    public async Task LoadDataAsync()
     {
         try
         {
@@ -144,7 +144,7 @@ public class StudentAttendanceLogPageViewModel : BaseViewModel
             string targetSubjectName = subject?.Name ?? "المقرر الدراسي";
             SubjectName = targetSubjectName;
 
-            // 3. Resolve GroupSubjectId for this GroupId and SubjectId
+            // 3. Resolve required GroupSubjectId for this GroupId and SubjectId
             var groupSubject = await _dbContext.GroupSubjects
                 .FirstOrDefaultAsync(gs => gs.GroupId == GroupId && gs.SubjectId == SubjectId);
             _currentGroupSubjectId = groupSubject?.Id ?? 0;
@@ -173,10 +173,12 @@ public class StudentAttendanceLogPageViewModel : BaseViewModel
 
             var linksByLectureId = lectureLinks.ToDictionary(x => x.LectureId, x => x);
 
-            // Fetch existing attendance records for this student
-            var existingAttendances = await _dbContext.Attendances
-                .Where(a => a.StudentId == StudentId)
-                .ToListAsync();
+            // Fetch existing attendance records for this student and GroupSubjectId
+            var existingAttendances = _currentGroupSubjectId > 0
+                ? await _dbContext.Attendances
+                    .Where(a => a.StudentId == StudentId && a.GroupSubjectId == _currentGroupSubjectId)
+                    .ToListAsync()
+                : new List<Attendance>();
 
             LecturesList.Clear();
 
@@ -192,7 +194,7 @@ public class StudentAttendanceLogPageViewModel : BaseViewModel
 
                 linksByLectureId.TryGetValue(lectureIdToUse, out var linkRecord);
 
-                var lectureDate = dbLecture?.LectureDate ?? DateTime.Now.AddDays((i - 1) * 7);
+                var lectureDate = dbLecture?.LectureDate ?? DateTime.Today.AddDays((i - 1) * 7);
                 var dayEnum = dbLecture != null
                     ? dbLecture.DayOfWeek
                     : ScheduleService.ToOstathiWeekDay(lectureDate.DayOfWeek);
@@ -209,7 +211,7 @@ public class StudentAttendanceLogPageViewModel : BaseViewModel
                     Day = ScheduleManagementViewModel.ToArabicDayName(dayEnum),
                     LectureDate = lectureDate,
                     IsTaken = linkRecord?.IsTaken ?? false,
-                    Status = existingRecord != null ? existingRecord.Status : AttendanceStatus.Present
+                    Status = existingRecord != null ? existingRecord.Status : AttendanceStatus.Unspecified
                 });
             }
         }
@@ -374,7 +376,7 @@ public class StudentLectureAttendanceItem : BaseViewModel
         set => SetProperty(ref _isTaken, value);
     }
 
-    private AttendanceStatus _status = AttendanceStatus.Present;
+    private AttendanceStatus _status = AttendanceStatus.Unspecified;
     public AttendanceStatus Status
     {
         get => _status;

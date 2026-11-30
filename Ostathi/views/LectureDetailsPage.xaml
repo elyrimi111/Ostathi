@@ -180,6 +180,10 @@
                                                         <Setter Property="BackgroundColor" Value="{StaticResource AccentYellow}"/>
                                                         <Setter Property="TextColor" Value="{StaticResource DarkBackground}"/>
                                                     </DataTrigger>
+                                                    <DataTrigger TargetType="Button" Binding="{Binding Status}" Value="Unspecified">
+                                                        <Setter Property="BackgroundColor" Value="#1E2A38"/>
+                                                        <Setter Property="TextColor" Value="{StaticResource TextSecondary}"/>
+                                                    </DataTrigger>
                                                     <DataTrigger TargetType="Button" Binding="{Binding Status}" Value="Absent">
                                                         <Setter Property="BackgroundColor" Value="#1E2A38"/>
                                                         <Setter Property="TextColor" Value="{StaticResource TextSecondary}"/>
@@ -205,6 +209,10 @@
                                                         <Setter Property="BackgroundColor" Value="#FF6B6B"/>
                                                         <Setter Property="TextColor" Value="White"/>
                                                     </DataTrigger>
+                                                    <DataTrigger TargetType="Button" Binding="{Binding Status}" Value="Unspecified">
+                                                        <Setter Property="BackgroundColor" Value="#1E2A38"/>
+                                                        <Setter Property="TextColor" Value="{StaticResource TextSecondary}"/>
+                                                    </DataTrigger>
                                                     <DataTrigger TargetType="Button" Binding="{Binding Status}" Value="Present">
                                                         <Setter Property="BackgroundColor" Value="#1E2A38"/>
                                                         <Setter Property="TextColor" Value="{StaticResource TextSecondary}"/>
@@ -229,6 +237,10 @@
                                                     <DataTrigger TargetType="Button" Binding="{Binding Status}" Value="Excused">
                                                         <Setter Property="BackgroundColor" Value="#FFA500"/>
                                                         <Setter Property="TextColor" Value="{StaticResource DarkBackground}"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger TargetType="Button" Binding="{Binding Status}" Value="Unspecified">
+                                                        <Setter Property="BackgroundColor" Value="#1E2A38"/>
+                                                        <Setter Property="TextColor" Value="{StaticResource TextSecondary}"/>
                                                     </DataTrigger>
                                                     <DataTrigger TargetType="Button" Binding="{Binding Status}" Value="Present">
                                                         <Setter Property="BackgroundColor" Value="#1E2A38"/>

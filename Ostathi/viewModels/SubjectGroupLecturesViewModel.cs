@@ -35,6 +35,13 @@ namespace Ostathi.ViewModels
             }
         }
 
+        private bool _isLectureClickable;
+        public bool IsLectureClickable
+        {
+            get => _isLectureClickable;
+            set => SetProperty(ref _isLectureClickable, value);
+        }
+
         public string TakenStatusText => IsTaken ? "تم أخذها" : "لم تُؤخذ";
     }
 
@@ -98,6 +105,13 @@ namespace Ostathi.ViewModels
             set => SetProperty(ref _subjectName, value);
         }
 
+        private int _untakenLecturesCount;
+        public int UntakenLecturesCount
+        {
+            get => _untakenLecturesCount;
+            set => SetProperty(ref _untakenLecturesCount, value);
+        }
+
         public ObservableCollection<SubjectGroupLectureDisplayItem> LecturesList { get; } = new();
 
         private SubjectGroupLectureDisplayItem? _selectedLecture;
@@ -106,12 +120,21 @@ namespace Ostathi.ViewModels
             get => _selectedLecture;
             set
             {
-                SetProperty(ref _selectedLecture, value);
-                if (value != null)
+                if (value == null)
                 {
-                    _ = NavigateToEditLectureAsync(value);
-                    SelectedLecture = null;
+                    SetProperty(ref _selectedLecture, null);
+                    return;
                 }
+
+                if (!value.IsLectureClickable)
+                {
+                    SetProperty(ref _selectedLecture, null);
+                    return;
+                }
+
+                SetProperty(ref _selectedLecture, value);
+                _ = NavigateToEditLectureAsync(value);
+                SelectedLecture = null;
             }
         }
 
@@ -129,6 +152,29 @@ namespace Ostathi.ViewModels
             DeleteLectureCommand = new Command<SubjectGroupLectureDisplayItem>(async (item) => await DeleteLectureAsync(item));
             ToggleTakenCommand = new Command<SubjectGroupLectureDisplayItem>(async (item) => await ToggleTakenAsync(item));
             RefreshCommand = new Command(async () => await LoadDataAsync());
+        }
+
+        // يحسب عدد المحاضرات غير المأخوذة ويجعل فقط أول محاضرة غير مأخوذة متاحة للضغط (إضافةً للمأخوذة مسبقاً).
+        private void RecalculateLecturesClickableState()
+        {
+            int untakenCount = 0;
+            SubjectGroupLectureDisplayItem? firstUntaken = null;
+
+            foreach (var lectureItem in LecturesList)
+            {
+                if (!lectureItem.IsTaken)
+                {
+                    untakenCount++;
+                    firstUntaken ??= lectureItem;
+                }
+            }
+
+            UntakenLecturesCount = untakenCount;
+
+            foreach (var lectureItem in LecturesList)
+            {
+                lectureItem.IsLectureClickable = lectureItem.IsTaken || lectureItem == firstUntaken;
+            }
         }
 
         // Load group/subject info, ensure default lectures exist, and populate the display list.
@@ -161,7 +207,11 @@ namespace Ostathi.ViewModels
                 if (groupSubject == null)
                 {
                     _currentGroupSubjectId = 0;
-                    MainThread.BeginInvokeOnMainThread(() => LecturesList.Clear());
+                    MainThread.BeginInvokeOnMainThread(() =>
+                    {
+                        LecturesList.Clear();
+                        UntakenLecturesCount = 0;
+                    });
                     return;
                 }
 
@@ -201,6 +251,7 @@ namespace Ostathi.ViewModels
                     {
                         LecturesList.Add(item);
                     }
+                    RecalculateLecturesClickableState();
                 });
             }
             catch (Exception ex)
@@ -251,6 +302,7 @@ namespace Ostathi.ViewModels
                 MainThread.BeginInvokeOnMainThread(() =>
                 {
                     item.IsTaken = nextState;
+                    RecalculateLecturesClickableState();
                 });
             }
             catch (Exception ex)
@@ -282,8 +334,22 @@ namespace Ostathi.ViewModels
             {
                 try
                 {
+                    var relatedLinks = await _dbContext.GroupSubjectLucters
+                        .Where(x => x.LectureId == item.Id)
+                        .ToListAsync();
+
+                    if (relatedLinks.Count > 0)
+                    {
+                        _dbContext.GroupSubjectLucters.RemoveRange(relatedLinks);
+                        await _dbContext.SaveChangesAsync();
+                    }
+
                     await _lecturesService.DeleteLectureAsync(item.Lecture);
-                    MainThread.BeginInvokeOnMainThread(() => LecturesList.Remove(item));
+                    MainThread.BeginInvokeOnMainThread(() =>
+                    {
+                        LecturesList.Remove(item);
+                        RecalculateLecturesClickableState();
+                    });
                 }
                 catch (Exception ex)
                 {

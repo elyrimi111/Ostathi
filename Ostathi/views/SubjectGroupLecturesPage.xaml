@@ -59,99 +59,16 @@
 
             <CollectionView.ItemTemplate>
                 <DataTemplate x:DataType="viewmodels:SubjectGroupLectureDisplayItem">
-                    <Border BackgroundColor="{StaticResource DarkSurface}"
-                            StrokeThickness="0"
-                            StrokeShape="RoundRectangle 14"
-                            Padding="14">
-                        <Grid ColumnDefinitions="Auto, *, Auto" RowDefinitions="Auto, Auto" RowSpacing="8" ColumnSpacing="12">
-
-                            <!-- شارة رقم المحاضرة الأساسية -->
-                            <Border Grid.Row="0" Grid.Column="0" Grid.RowSpan="2"
-                                    BackgroundColor="{StaticResource DarkBackground}"
-                                    Stroke="{StaticResource AccentYellow}"
-                                    StrokeThickness="1"
-                                    StrokeShape="RoundRectangle 12"
-                                    WidthRequest="54"
-                                    HeightRequest="54"
-                                    VerticalOptions="Center">
-                                <VerticalStackLayout Spacing="0" HorizontalOptions="Center" VerticalOptions="Center">
-                                    <Label Text="محاضرة"
-                                           FontSize="9"
-                                           TextColor="{StaticResource TextSecondary}"
-                                           HorizontalTextAlignment="Center"/>
-                                    <Label Text="{Binding LectureNumber}"
-                                           FontSize="16"
-                                           FontAttributes="Bold"
-                                           TextColor="{StaticResource AccentYellow}"
-                                           HorizontalTextAlignment="Center"/>
-                                </VerticalStackLayout>
-                            </Border>
-
-                            <!-- العنوان الأساسي برقم المحاضرة والقاعة -->
-                            <VerticalStackLayout Grid.Row="0" Grid.Column="1" Spacing="2" VerticalOptions="Center">
-                                <Label Text="{Binding LectureNumber, StringFormat='المحاضرة رقم {0}'}"
-                                       FontSize="15"
-                                       FontAttributes="Bold"
-                                       TextColor="{StaticResource TextPrimary}"/>
-                                <Label Text="{Binding HallName, StringFormat='القاعة: {0}'}"
-                                       FontSize="12"
-                                       TextColor="{StaticResource AccentLime}"/>
-                            </VerticalStackLayout>
-
-                            <!-- زر تبديل حالة: هل أُخذت المحاضرة أم لا -->
-                            <Border Grid.Row="0" Grid.Column="2"
-                                    StrokeThickness="0"
-                                    StrokeShape="RoundRectangle 10"
-                                    Padding="10,5"
-                                    VerticalOptions="Center">
-                                <Border.GestureRecognizers>
-                                    <TapGestureRecognizer Command="{Binding Source={x:Reference LecturesRootPage}, Path=BindingContext.ToggleTakenCommand}"
-                                                          CommandParameter="{Binding .}"/>
-                                </Border.GestureRecognizers>
-                                <Border.Triggers>
-                                    <DataTrigger TargetType="Border" Binding="{Binding IsTaken}" Value="True">
-                                        <Setter Property="BackgroundColor" Value="#1E3A2F"/>
-                                    </DataTrigger>
-                                    <DataTrigger TargetType="Border" Binding="{Binding IsTaken}" Value="False">
-                                        <Setter Property="BackgroundColor" Value="#3A2E1E"/>
-                                    </DataTrigger>
-                                </Border.Triggers>
-                                <Label Text="{Binding TakenStatusText}"
-                                       FontSize="11"
-                                       FontAttributes="Bold">
-                                    <Label.Triggers>
-                                        <DataTrigger TargetType="Label" Binding="{Binding IsTaken}" Value="True">
-                                            <Setter Property="TextColor" Value="#4ADE80"/>
-                                        </DataTrigger>
-                                        <DataTrigger TargetType="Label" Binding="{Binding IsTaken}" Value="False">
-                                            <Setter Property="TextColor" Value="{StaticResource AccentYellow}"/>
-                                        </DataTrigger>
-                                    </Label.Triggers>
-                                </Label>
-                            </Border>
-
-                            <!-- اليوم العربي والتاريخ والوقت -->
-                            <HorizontalStackLayout Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Spacing="8" VerticalOptions="Center">
-                                <Label Text="{Binding ArabicDayName}"
-                                       FontSize="12"
-                                       FontAttributes="Bold"
-                                       TextColor="{StaticResource AccentYellow}"/>
-                                <Label Text="•"
-                                       FontSize="12"
-                                       TextColor="{StaticResource TextSecondary}"/>
-                                <Label Text="{Binding LectureDate, StringFormat='{0:yyyy/MM/dd}'}"
-                                       FontSize="12"
-                                       TextColor="{StaticResource TextSecondary}"/>
-                                <Label Text="•"
-                                       FontSize="12"
-                                       TextColor="{StaticResource TextSecondary}"/>
-                                <Label Text="{Binding StartTime, StringFormat='{0:hh\\:mm}'}"
-                                       FontSize="12"
-                                       TextColor="{StaticResource TextSecondary}"/>
-                            </HorizontalStackLayout>
-
-                        </Grid>
-                    </Border>
+                    <local:SubjectGroupLectureCardView Item="{Binding .}"
+                                                       LectureNumber="{Binding LectureNumber}"
+                                                       HallName="{Binding HallName}"
+                                                       ArabicDayName="{Binding ArabicDayName}"
+                                                       LectureDate="{Binding LectureDate}"
+                                                       StartTime="{Binding StartTime}"
+                                                       IsTaken="{Binding IsTaken}"
+                                                       IsLectureClickable="{Binding IsLectureClickable}"
+                                                       TakenStatusText="{Binding TakenStatusText}"
+                                                       ToggleTakenCommand="{Binding BindingContext.ToggleTakenCommand, Source={x:Reference LecturesRootPage}}"/>
                 </DataTemplate>
             </CollectionView.ItemTemplate>
         </CollectionView>

@@ -28,14 +28,14 @@ public class GroupSubjectLuctersConfiguration : IEntityTypeConfiguration<GroupSu
                .IsRequired()
                .HasDefaultValue(false);
 
-        // Configure foreign key referencing GroupSubject.
-        builder.HasOne<GroupSubject>()
+        // Configure foreign key referencing GroupSubject navigation property.
+        builder.HasOne(x => x.GroupSubject)
                .WithMany()
                .HasForeignKey(x => x.GroupSubjectId)
                .OnDelete(DeleteBehavior.Cascade);
 
-        // Configure foreign key referencing Lecture.
-        builder.HasOne<Lecture>()
+        // Configure foreign key referencing Lecture navigation property.
+        builder.HasOne(x => x.Lecture)
                .WithMany()
                .HasForeignKey(x => x.LectureId)
                .OnDelete(DeleteBehavior.Cascade);

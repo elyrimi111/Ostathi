@@ -174,7 +174,10 @@ public class GroupSubjectLuctersService
         if (item.LectureId <= 0)
             throw new ArgumentException("LectureId must be greater than zero.", nameof(item));
 
-        var existing = await GetByIdAsync(item.Id);
+        var existing = await GetByIdAsync(item.Id)
+            ?? await _context.GroupSubjectLucters
+                .FirstOrDefaultAsync(x => x.GroupSubjectId == item.GroupSubjectId && x.LectureId == item.LectureId);
+
         if (existing != null)
         {
             existing.GroupSubjectId = item.GroupSubjectId;

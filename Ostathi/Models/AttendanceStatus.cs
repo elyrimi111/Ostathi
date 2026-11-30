@@ -2,7 +2,8 @@ namespace Ostathi;
 
 public enum AttendanceStatus
 {
-    Present,  // حاضر
-    Absent,   // غائب
-    Excused   // مستأذن
+    Unspecified, // Unspecified status
+    Present,     // Present
+    Absent,      // Absent
+    Excused      // Excused
 }
