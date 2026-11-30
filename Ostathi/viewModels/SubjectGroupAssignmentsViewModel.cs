@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Controls;
 using Ostathi.Models;
 using Ostathi.Services;
@@ -15,6 +16,8 @@ public class SubjectGroupAssignmentsViewModel : BaseViewModel
 {
     private readonly AppDbContext _dbContext;
     private readonly AssignmentService _assignmentService;
+
+    private int _currentGroupSubjectId;
 
     private int _groupId;
     public int GroupId
@@ -60,23 +63,23 @@ public class SubjectGroupAssignmentsViewModel : BaseViewModel
 
     public ICommand AddAssignmentCommand { get; }
     public ICommand DeleteAssignmentCommand { get; }
-    public ICommand OpenAssignmentDetailsCommand { get; } // أمر فتح تفاصيل التكليف
+    public ICommand OpenAssignmentDetailsCommand { get; }
 
-    // مُنشئ افتراضي بدون معاملات (بدون حقن تبعيات)
     public SubjectGroupAssignmentsViewModel()
+        : this(new AppDbContext())
     {
-        // إنشاء الكائنات يدوياً هنا
-        _dbContext = new AppDbContext();
+    }
+
+    public SubjectGroupAssignmentsViewModel(AppDbContext dbContext)
+    {
+        _dbContext = dbContext;
         _assignmentService = new AssignmentService(_dbContext);
 
         AddAssignmentCommand = new Command(async () => await NavigateToAddAssignmentAsync());
         DeleteAssignmentCommand = new Command<Assignment>(async (a) => await DeleteAssignmentAsync(a));
-        
-        // تعريف الأوامر
         OpenAssignmentDetailsCommand = new Command<Assignment>(async (assignment) => await OpenAssignmentDetailsAsync(assignment));
     }
 
-    // دالة مساعدة لضمان تحميل البيانات فقط عندما يتوفر المعرفان معا
     private void TryLoadData()
     {
         if (GroupId > 0 && SubjectId > 0)
@@ -87,23 +90,39 @@ public class SubjectGroupAssignmentsViewModel : BaseViewModel
 
     public async Task LoadDataAsync()
     {
-        if (IsBusy) return;
+        if (GroupId <= 0 || SubjectId <= 0 || IsBusy) return;
 
         try
         {
             IsBusy = true;
 
-            // جلب اسم المجموعة
-            var group = await _dbContext.Groups.FirstOrDefaultAsync(g => g.Id == GroupId);
-            if (group != null) GroupName = group.Name;
+            var group = await _dbContext.Groups
+                .AsNoTracking()
+                .FirstOrDefaultAsync(g => g.Id == GroupId);
+            if (group != null)
+            {
+                GroupName = group.Name;
+            }
 
-            // جلب اسم المقرر/المادة
-            var subject = await _dbContext.Subjects.FirstOrDefaultAsync(s => s.Id == SubjectId);
-            string targetSubject = subject?.Name ?? string.Empty;
-            SubjectName = targetSubject;
+            var subject = await _dbContext.Subjects
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s => s.Id == SubjectId);
+            SubjectName = subject?.Name ?? string.Empty;
 
-            // جلب قائمة التكاليف والواجبات الخاصة بالمادة والمجموعة
-            var items = await _assignmentService.GetAssignmentsAsync(GroupId, targetSubject);
+            var groupSubject = await _dbContext.GroupSubjects
+                .AsNoTracking()
+                .FirstOrDefaultAsync(gs => gs.GroupId == GroupId && gs.SubjectId == SubjectId);
+
+            if (groupSubject == null)
+            {
+                _currentGroupSubjectId = 0;
+                MainThread.BeginInvokeOnMainThread(() => AssignmentsList.Clear());
+                return;
+            }
+
+            _currentGroupSubjectId = groupSubject.Id;
+
+            var items = await _assignmentService.GetAssignmentsByGroupSubjectAsync(_currentGroupSubjectId);
 
             MainThread.BeginInvokeOnMainThread(() =>
             {
@@ -129,35 +148,33 @@ public class SubjectGroupAssignmentsViewModel : BaseViewModel
 
     private async Task NavigateToAddAssignmentAsync()
     {
-        if (Shell.Current != null)
-        {
-            await Shell.Current.GoToAsync($"AddUpdateAssignmentPage?GroupId={GroupId}&SubjectId={SubjectId}");
-        }
+        if (Shell.Current == null) return;
+
+        await Shell.Current.GoToAsync(
+            $"AddUpdateAssignmentPage?GroupId={GroupId}&SubjectId={SubjectId}&GroupSubjectId={_currentGroupSubjectId}");
     }
 
-    private async Task DeleteAssignmentAsync(Assignment assignment)
+    private async Task DeleteAssignmentAsync(Assignment? assignment)
     {
-        if (assignment == null) return;
+        if (assignment == null || Shell.Current == null) return;
 
-        bool confirm = false;
-        if (Shell.Current != null)
-        {
-            confirm = await Shell.Current.DisplayAlert("تأكيد الحذف", "هل أنت متأكد من حذف هذا التكليف؟", "نعم", "إلغاء");
-        }
+        bool confirm = await Shell.Current.DisplayAlert(
+            "تأكيد الحذف",
+            "هل أنت متأكد من حذف هذا التكليف؟",
+            "نعم",
+            "إلغاء");
 
         if (confirm)
         {
             await _assignmentService.DeleteAssignmentAsync(assignment);
-            AssignmentsList.Remove(assignment);
+            MainThread.BeginInvokeOnMainThread(() => AssignmentsList.Remove(assignment));
         }
     }
 
-    // دالة فتح شاشة تفاصيل التكليف
-    private async Task OpenAssignmentDetailsAsync(Assignment assignment)
+    private async Task OpenAssignmentDetailsAsync(Assignment? assignment)
     {
         if (assignment == null || Shell.Current == null) return;
 
-        // الانتقال لشاشة تفاصيل التكليف مع تمرير معرف التكليف
         await Shell.Current.GoToAsync($"AssignmentDetailManagementPage?AssignmentId={assignment.Id}");
     }
 }

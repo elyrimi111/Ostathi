@@ -2,9 +2,9 @@ namespace Ostathi;
 
 public partial class AssignmentDetailManagementPage : ContentPage
 {
-    public AssignmentDetailManagementPage(AssignmentDetailManagementViewModel viewModel)
+    public AssignmentDetailManagementPage()
     {
         InitializeComponent();
-        BindingContext = viewModel;
+        
     }
 }

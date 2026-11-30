@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Windows.Input;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Maui.Controls;
 using Ostathi.Models;
 using Ostathi.Services;
@@ -9,12 +10,14 @@ using Ostathi.Services;
 namespace Ostathi;
 
 [QueryProperty(nameof(GroupId), nameof(GroupId))]
-[QueryProperty(nameof(SubjectName), nameof(SubjectName))]
+[QueryProperty(nameof(SubjectId), nameof(SubjectId))]
+[QueryProperty(nameof(GroupSubjectId), nameof(GroupSubjectId))]
+[QueryProperty(nameof(GroupSubjectLuctersId), nameof(GroupSubjectLuctersId))]
 [QueryProperty(nameof(AssignmentId), nameof(AssignmentId))]
 public class AddUpdateAssignmentViewModel : BaseViewModel, IQueryAttributable
 {
-    // Service 
-    private readonly AssignmentService _assignmentService = new AssignmentService(new AppDbContext());
+    private readonly AppDbContext _dbContext = new AppDbContext();
+    private readonly AssignmentService _assignmentService;
 
     private int _groupId;
     public int GroupId
@@ -23,11 +26,25 @@ public class AddUpdateAssignmentViewModel : BaseViewModel, IQueryAttributable
         set => SetProperty(ref _groupId, value);
     }
 
-    private string _subjectName = string.Empty;
-    public string SubjectName
+    private int _subjectId;
+    public int SubjectId
     {
-        get => _subjectName;
-        set => SetProperty(ref _subjectName, value);
+        get => _subjectId;
+        set => SetProperty(ref _subjectId, value);
+    }
+
+    private int _groupSubjectId;
+    public int GroupSubjectId
+    {
+        get => _groupSubjectId;
+        set => SetProperty(ref _groupSubjectId, value);
+    }
+
+    private int? _groupSubjectLuctersId;
+    public int? GroupSubjectLuctersId
+    {
+        get => _groupSubjectLuctersId;
+        set => SetProperty(ref _groupSubjectLuctersId, value);
     }
 
     private int _assignmentId;
@@ -58,7 +75,7 @@ public class AddUpdateAssignmentViewModel : BaseViewModel, IQueryAttributable
         set => SetProperty(ref _description, value);
     }
 
-    private DateTime _dueDate = DateTime.Now.AddDays(7);
+    private DateTime _dueDate = DateTime.Today.AddDays(7);
     public DateTime DueDate
     {
         get => _dueDate;
@@ -71,6 +88,7 @@ public class AddUpdateAssignmentViewModel : BaseViewModel, IQueryAttributable
 
     public AddUpdateAssignmentViewModel()
     {
+        _assignmentService = new AssignmentService(_dbContext);
         SaveCommand = new Command(async () => await SaveAssignmentAsync());
     }
 
@@ -81,14 +99,40 @@ public class AddUpdateAssignmentViewModel : BaseViewModel, IQueryAttributable
             GroupId = groupId;
         }
 
-        if (query.TryGetValue("SubjectName", out var subjectObj) && subjectObj is string subject)
+        if (query.TryGetValue("SubjectId", out var subjectObj) && int.TryParse(subjectObj?.ToString(), out var subjectId))
         {
-            SubjectName = subject;
+            SubjectId = subjectId;
+        }
+
+        if (query.TryGetValue("GroupSubjectId", out var groupSubjectObj) && int.TryParse(groupSubjectObj?.ToString(), out var groupSubjectId))
+        {
+            GroupSubjectId = groupSubjectId;
+        }
+
+        if (query.TryGetValue("GroupSubjectLuctersId", out var lectureLinkObj) &&
+            int.TryParse(lectureLinkObj?.ToString(), out var lectureLinkId) &&
+            lectureLinkId > 0)
+        {
+            GroupSubjectLuctersId = lectureLinkId;
         }
 
         if (query.TryGetValue("AssignmentId", out var assignmentObj) && int.TryParse(assignmentObj?.ToString(), out var assignmentId))
         {
             AssignmentId = assignmentId;
+        }
+    }
+
+    private async Task ResolveGroupSubjectIdIfNeededAsync()
+    {
+        if (GroupSubjectId > 0 || GroupId <= 0 || SubjectId <= 0) return;
+
+        var groupSubject = await _dbContext.GroupSubjects
+            .AsNoTracking()
+            .FirstOrDefaultAsync(gs => gs.GroupId == GroupId && gs.SubjectId == SubjectId);
+
+        if (groupSubject != null)
+        {
+            GroupSubjectId = groupSubject.Id;
         }
     }
 
@@ -103,8 +147,8 @@ public class AddUpdateAssignmentViewModel : BaseViewModel, IQueryAttributable
                 Title = _currentAssignment.Title;
                 Description = _currentAssignment.Description ?? string.Empty;
                 DueDate = _currentAssignment.DueDate;
-                GroupId = _currentAssignment.GroupId;
-                SubjectName = _currentAssignment.SubjectName ?? string.Empty;
+                GroupSubjectId = _currentAssignment.GroupSubjectId;
+                GroupSubjectLuctersId = _currentAssignment.GroupSubjectLuctersId;
             }
         }
         catch (Exception ex)
@@ -135,11 +179,22 @@ public class AddUpdateAssignmentViewModel : BaseViewModel, IQueryAttributable
         {
             IsBusy = true;
 
+            await ResolveGroupSubjectIdIfNeededAsync();
+
+            if (GroupSubjectId <= 0)
+            {
+                if (Shell.Current != null)
+                {
+                    await Shell.Current.DisplayAlert("تنبيه", "تعذر تحديد ربط المجموعة بالمادة (GroupSubject).", "موافق");
+                }
+                return;
+            }
+
             var assignment = _currentAssignment ?? new Assignment();
-            assignment.GroupId = GroupId;
-            assignment.SubjectName = SubjectName;
-            assignment.Title = Title;
-            assignment.Description = Description;
+            assignment.GroupSubjectId = GroupSubjectId;
+            assignment.GroupSubjectLuctersId = GroupSubjectLuctersId > 0 ? GroupSubjectLuctersId : null;
+            assignment.Title = Title.Trim();
+            assignment.Description = Description.Trim();
             assignment.DueDate = DueDate;
 
             await _assignmentService.SaveAssignmentAsync(assignment);
@@ -147,7 +202,7 @@ public class AddUpdateAssignmentViewModel : BaseViewModel, IQueryAttributable
             if (Shell.Current != null)
             {
                 await Shell.Current.DisplayAlert("نجاح", "تم حفظ التكليف بنجاح", "موافق");
-                await Shell.Current.GoToAsync(".."); // العودة للشاشة السابقة
+                await Shell.Current.GoToAsync("..");
             }
         }
         catch (Exception ex)

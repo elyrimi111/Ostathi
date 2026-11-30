@@ -16,24 +16,49 @@ public class AssignmentService
         _context = context;
     }
 
-    // جلب قائمة التكاليف الخاصة بالمجموعة والمادة معاً مرتبة حسب تاريخ التسليم (تم التعديل لتفادي خطأ الترجمة)
-    public async Task<List<Assignment>> GetAssignmentsAsync(int groupId, string subjectName)
+    // Retrieve all assignments for a specific group-subject link ordered by due date.
+    public async Task<List<Assignment>> GetAssignmentsByGroupSubjectAsync(int groupSubjectId)
     {
-        // 1. جلب التكاليف الخاصة بالمجموعة وترتيبها من قاعدة البيانات مباشرة
-        var groupAssignments = await _context.Assignments
-            .Where(a => a.GroupId == groupId)
+        return await _context.Assignments
+            .AsNoTracking()
+            .Include(a => a.GroupSubject)
+            .Include(a => a.GroupSubjectLucters)
+            .Where(a => a.GroupSubjectId == groupSubjectId)
             .OrderBy(a => a.DueDate)
+            .ThenBy(a => a.Id)
             .ToListAsync();
-
-        // 2. تصفية المادة في الذاكرة باستخدام StringComparison لتجنب مشكلة الترجمة في EF Core
-        return groupAssignments
-            .Where(a => string.Equals(a.SubjectName, subjectName, StringComparison.OrdinalIgnoreCase))
-            .ToList();
     }
 
-    // حفظ أو تحديث تكليف جديد في قاعدة البيانات
+    // Retrieve all assignments linked to a specific lecture record in GroupSubjectLucters.
+    public async Task<List<Assignment>> GetAssignmentsByGroupSubjectLectureAsync(int groupSubjectLuctersId)
+    {
+        return await _context.Assignments
+            .AsNoTracking()
+            .Include(a => a.GroupSubject)
+            .Include(a => a.GroupSubjectLucters)
+            .Where(a => a.GroupSubjectLuctersId == groupSubjectLuctersId)
+            .OrderBy(a => a.DueDate)
+            .ThenBy(a => a.Id)
+            .ToListAsync();
+    }
+
+    // Retrieve a single assignment by its ID including related navigation entities.
+    public async Task<Assignment?> GetAssignmentAsync(int id)
+    {
+        return await _context.Assignments
+            .Include(a => a.GroupSubject)
+            .Include(a => a.GroupSubjectLucters)
+            .FirstOrDefaultAsync(a => a.Id == id);
+    }
+
+    // Insert a new assignment or update an existing one in the database.
     public async Task<int> SaveAssignmentAsync(Assignment assignment)
     {
+        if (assignment.GroupSubjectLuctersId is <= 0)
+        {
+            assignment.GroupSubjectLuctersId = null;
+        }
+
         if (assignment.Id == 0)
         {
             _context.Assignments.Add(assignment);
@@ -42,20 +67,14 @@ public class AssignmentService
         {
             _context.Assignments.Update(assignment);
         }
+
         return await _context.SaveChangesAsync();
     }
 
-    // حذف تكليف من قاعدة البيانات
+    // Delete an assignment from the database.
     public async Task<int> DeleteAssignmentAsync(Assignment assignment)
     {
         _context.Assignments.Remove(assignment);
         return await _context.SaveChangesAsync();
     }
-    
-    // جلب تكليف محدد بواسطة الـ ID
-public async Task<Assignment?> GetAssignmentAsync(int id)
-{
-    return await _context.Assignments.FindAsync(id);
-}
-
 }

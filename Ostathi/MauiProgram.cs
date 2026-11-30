@@ -118,9 +118,7 @@ public static class MauiProgram
         builder.Services.AddTransient<AddUpdateAssignmentPage>();
         builder.Services.AddTransient<AddUpdateAssignmentViewModel>();
 
-        builder.Services.AddTransient<AssignmentDetailManagementPage>();
-        builder.Services.AddTransient<AssignmentDetailManagementViewModel>();
-
+   
         // Register Notifications Page and ViewModel
         builder.Services.AddTransient<NotificationsPage>();
         builder.Services.AddTransient<NotificationsViewModel>();
