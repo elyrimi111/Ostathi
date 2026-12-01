@@ -18,19 +18,24 @@ public class SubjectGroupStudentGradeService
     // Get all student grades
     public async Task<List<SubjectGroupStudentGrade>> GetAllAsync()
     {
-        return await _context.SubjectGroupStudentGrades.ToListAsync();
+        return await _context.SubjectGroupStudentGrades
+            .AsNoTracking()
+            .ToListAsync();
     }
 
     // Get a specific student grade by its ID
     public async Task<SubjectGroupStudentGrade?> GetByIdAsync(int id)
     {
-        return await _context.SubjectGroupStudentGrades.FindAsync(id);
+        return await _context.SubjectGroupStudentGrades
+            .AsNoTracking()
+            .FirstOrDefaultAsync(g => g.Id == id);
     }
 
     // Get grades for a specific student
     public async Task<List<SubjectGroupStudentGrade>> GetByStudentIdAsync(int studentId)
     {
         return await _context.SubjectGroupStudentGrades
+            .AsNoTracking()
             .Where(g => g.StudentId == studentId)
             .ToListAsync();
     }
@@ -39,32 +44,67 @@ public class SubjectGroupStudentGradeService
     public async Task<List<SubjectGroupStudentGrade>> GetByGroupSubjectIdAsync(int groupSubjectId)
     {
         return await _context.SubjectGroupStudentGrades
+            .AsNoTracking()
             .Where(g => g.GroupSubjectId == groupSubjectId)
             .ToListAsync();
     }
 
-    // Add or update a student grade
+    // Add or update a student grade safely without tracking conflicts
     public async Task<bool> SaveAsync(SubjectGroupStudentGrade grade)
     {
+        if (grade == null)
+            return false;
+
         if (grade.Id == 0)
         {
-            _context.SubjectGroupStudentGrades.Add(grade);
+            // Check if a record already exists for the same StudentId and GroupSubjectId
+            var existing = await _context.SubjectGroupStudentGrades
+                .FirstOrDefaultAsync(g => g.StudentId == grade.StudentId && g.GroupSubjectId == grade.GroupSubjectId);
+
+            if (existing != null)
+            {
+                existing.Attendance = grade.Attendance;
+                existing.Assignments = grade.Assignments;
+                existing.Midterm = grade.Midterm;
+                existing.Final = grade.Final;
+                grade.Id = existing.Id;
+            }
+            else
+            {
+                await _context.SubjectGroupStudentGrades.AddAsync(grade);
+            }
         }
         else
         {
-            _context.SubjectGroupStudentGrades.Update(grade);
+            var existing = await _context.SubjectGroupStudentGrades
+                .FirstOrDefaultAsync(g => g.Id == grade.Id);
+
+            if (existing == null)
+                return false;
+
+            existing.StudentId = grade.StudentId;
+            existing.GroupSubjectId = grade.GroupSubjectId;
+            existing.Attendance = grade.Attendance;
+            existing.Assignments = grade.Assignments;
+            existing.Midterm = grade.Midterm;
+            existing.Final = grade.Final;
         }
 
-        return await _context.SaveChangesAsync() > 0;
+        await _context.SaveChangesAsync();
+        return true;
     }
 
     // Delete a student grade by ID
     public async Task<bool> DeleteAsync(int id)
     {
-        var grade = await _context.SubjectGroupStudentGrades.FindAsync(id);
-        if (grade == null) return false;
+        var grade = await _context.SubjectGroupStudentGrades
+            .FirstOrDefaultAsync(g => g.Id == id);
+
+        if (grade == null)
+            return false;
 
         _context.SubjectGroupStudentGrades.Remove(grade);
-        return await _context.SaveChangesAsync() > 0;
+        await _context.SaveChangesAsync();
+        return true;
     }
 }

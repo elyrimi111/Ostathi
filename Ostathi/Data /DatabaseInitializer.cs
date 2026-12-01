@@ -421,14 +421,48 @@ public static class DatabaseInitializer
         await Task.CompletedTask;
     }
 
-    // Populate sample student grades if DbSet exists
+    // Populate sample student grades for seeded group-subject assignments
     private static async Task SeedGradesAsync(AppDbContext dbContext)
     {
-        var gradesProp = dbContext.GetType().GetProperty("StudentGrades")
-            ?? dbContext.GetType().GetProperty("Grades");
-        if (gradesProp == null) return;
+        if (await dbContext.SubjectGroupStudentGrades.AnyAsync()) return;
 
-        await Task.CompletedTask;
+        var groupSubjects = await dbContext.GroupSubjects.AsNoTracking().ToListAsync();
+        var students = await dbContext.Students.AsNoTracking().ToListAsync();
+
+        if (!groupSubjects.Any() || !students.Any()) return;
+
+        var sampleGrades = new List<SubjectGroupStudentGrade>();
+        int studentIndex = 0;
+
+        foreach (var gs in groupSubjects)
+        {
+            var groupStudents = students.Where(s => s.GroupId == gs.GroupId).ToList();
+            if (!groupStudents.Any()) continue;
+
+            for (int i = 0; i < groupStudents.Count; i++)
+            {
+                var student = groupStudents[i];
+                int offset = (studentIndex + i) % 5;
+
+                sampleGrades.Add(new SubjectGroupStudentGrade
+                {
+                    StudentId = student.Id,
+                    GroupSubjectId = gs.Id,
+                    Attendance = 8.0 + (offset * 0.5),
+                    Assignments = 11.0 + offset,
+                    Midterm = 16.0 + (offset * 1.5),
+                    Final = 34.0 + (offset * 2.0)
+                });
+            }
+
+            studentIndex++;
+        }
+
+        if (sampleGrades.Any())
+        {
+            await dbContext.SubjectGroupStudentGrades.AddRangeAsync(sampleGrades);
+            await dbContext.SaveChangesAsync();
+        }
     }
 
     // Seed initial teacher-student notes for the single default teacher

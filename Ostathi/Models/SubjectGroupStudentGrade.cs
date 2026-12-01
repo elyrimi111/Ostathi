@@ -12,9 +12,15 @@ public class SubjectGroupStudentGrade
     [Required]
     public int StudentId { get; set; }
 
+    [ForeignKey(nameof(StudentId))]
+    public Student? Student { get; set; }
+
     // Group Subject ID (Foreign Key)
     [Required]
     public int GroupSubjectId { get; set; }
+
+    [ForeignKey(nameof(GroupSubjectId))]
+    public GroupSubject? GroupSubject { get; set; }
 
     // Grade breakdown
     public double Attendance { get; set; } = 0;   // Attendance grade

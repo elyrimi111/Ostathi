@@ -5,7 +5,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Maui.Controls;
-using Ostathi.Services;
 
 namespace Ostathi;
 
@@ -16,6 +15,7 @@ public partial class SubjectGroupStudentGradeViewModel : ObservableObject
 {
     private readonly SubjectGroupStudentGradeService _gradeService;
     private readonly AppDbContext _context;
+    private bool _isLoading;
 
     [ObservableProperty]
     private int _gradeId;
@@ -47,7 +47,7 @@ public partial class SubjectGroupStudentGradeViewModel : ObservableObject
     [ObservableProperty]
     private double _final;
 
-    // حساب المجموع الكلي تلقائياً وتحديث واجهة المستخدم عند تغير أي درجة
+    // حساب المجموع الكلي تلقائياً عند تغير أي درجة
     public double Total => Attendance + Assignments + Midterm + Final;
 
     public ICommand LoadDataCommand { get; }
@@ -64,34 +64,31 @@ public partial class SubjectGroupStudentGradeViewModel : ObservableObject
         DeleteCommand = new AsyncRelayCommand(DeleteAsync);
     }
 
-    // تحديث البيانات تلقائياً بمجرد وصول أو تغير StudentId عبر التنقل
     partial void OnStudentIdChanged(int value)
     {
-        if (value > 0)
+        if (value > 0 && !_isLoading)
         {
             _ = InitializeDataAsync();
         }
     }
 
-    // تحديث البيانات تلقائياً بمجرد وصول أو تغير GradeId عبر التنقل
     partial void OnGradeIdChanged(int value)
     {
-        if (value > 0)
+        if (value > 0 && !_isLoading)
         {
             _ = InitializeDataAsync();
         }
     }
 
-    // تحديث اسم المادة تلقائياً بمجرد وصول أو تغير GroupSubjectId عبر التنقل
     partial void OnGroupSubjectIdChanged(int value)
     {
-        if (value > 0)
+        if (value > 0 && !_isLoading)
         {
             _ = LoadSubjectNameAsync();
         }
     }
 
-    // جلب اسم المادة من خلال GroupSubjectId -> SubjectId
+    // جلب اسم المادة عبر GroupSubjectId -> SubjectId
     private async Task LoadSubjectNameAsync()
     {
         if (GroupSubjectId <= 0)
@@ -100,54 +97,90 @@ public partial class SubjectGroupStudentGradeViewModel : ObservableObject
             return;
         }
 
+        var subjectName = await (
+            from gs in _context.GroupSubjects.AsNoTracking()
+            join s in _context.Subjects.AsNoTracking() on gs.SubjectId equals s.Id
+            where gs.Id == GroupSubjectId
+            select s.Name
+        ).FirstOrDefaultAsync();
+
+        if (!string.IsNullOrWhiteSpace(subjectName))
+        {
+            SubjectName = subjectName;
+            return;
+        }
+
         var groupSubject = await _context.GroupSubjects
             .AsNoTracking()
             .FirstOrDefaultAsync(gs => gs.Id == GroupSubjectId);
 
-        if (groupSubject != null && groupSubject.SubjectId > 0)
-        {
-            var subject = await _context.Subjects
-                .AsNoTracking()
-                .FirstOrDefaultAsync(s => s.Id == groupSubject.SubjectId);
-
-            SubjectName = subject?.Name ?? $"مادة #{groupSubject.SubjectId}";
-        }
+        SubjectName = groupSubject != null ? $"مادة #{groupSubject.SubjectId}" : string.Empty;
     }
 
-    // جلب بيانات الطالب والمادة والسجلات المسجلة مسبقاً
+    // جلب بيانات الطالب والمادة والسجل المسجل مسبقاً
     public async Task InitializeDataAsync()
     {
-        if (StudentId > 0)
+        if (_isLoading)
+            return;
+
+        _isLoading = true;
+        try
         {
-            var student = await _context.Students.FindAsync(StudentId);
-            if (student != null)
+            if (GradeId > 0)
             {
-                StudentFullName = $"{student.FirstName} {student.SecondName} {student.ThirdName} {student.LastName}";
-                AcademicId = student.AcademicId;
-            }
-        }
-
-        if (GroupSubjectId > 0)
-        {
-            await LoadSubjectNameAsync();
-        }
-
-        if (GradeId > 0)
-        {
-            var grade = await _gradeService.GetByIdAsync(GradeId);
-            if (grade != null)
-            {
-                Attendance = grade.Attendance;
-                Assignments = grade.Assignments;
-                Midterm = grade.Midterm;
-                Final = grade.Final;
-
-                if (GroupSubjectId == 0 && grade.GroupSubjectId > 0)
+                var grade = await _gradeService.GetByIdAsync(GradeId);
+                if (grade != null)
                 {
-                    GroupSubjectId = grade.GroupSubjectId;
-                    await LoadSubjectNameAsync();
+                    Attendance = grade.Attendance;
+                    Assignments = grade.Assignments;
+                    Midterm = grade.Midterm;
+                    Final = grade.Final;
+
+                    if (StudentId <= 0 && grade.StudentId > 0)
+                        StudentId = grade.StudentId;
+
+                    if (GroupSubjectId <= 0 && grade.GroupSubjectId > 0)
+                        GroupSubjectId = grade.GroupSubjectId;
                 }
             }
+            else if (StudentId > 0 && GroupSubjectId > 0)
+            {
+                // في حال فتح الشاشة لـ StudentId و GroupSubjectId بدون تمرير GradeId، نتحقق إن كان هناك سجل سابق
+                var existingGrade = await _context.SubjectGroupStudentGrades
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(g => g.StudentId == StudentId && g.GroupSubjectId == GroupSubjectId);
+
+                if (existingGrade != null)
+                {
+                    GradeId = existingGrade.Id;
+                    Attendance = existingGrade.Attendance;
+                    Assignments = existingGrade.Assignments;
+                    Midterm = existingGrade.Midterm;
+                    Final = existingGrade.Final;
+                }
+            }
+
+            if (StudentId > 0)
+            {
+                var student = await _context.Students
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.Id == StudentId);
+
+                if (student != null)
+                {
+                    StudentFullName = $"{student.FirstName} {student.SecondName} {student.ThirdName} {student.LastName}".Trim();
+                    AcademicId = student.AcademicId ?? string.Empty;
+                }
+            }
+
+            if (GroupSubjectId > 0)
+            {
+                await LoadSubjectNameAsync();
+            }
+        }
+        finally
+        {
+            _isLoading = false;
         }
     }
 
@@ -156,9 +189,18 @@ public partial class SubjectGroupStudentGradeViewModel : ObservableObject
     partial void OnMidtermChanged(double value) => OnPropertyChanged(nameof(Total));
     partial void OnFinalChanged(double value) => OnPropertyChanged(nameof(Total));
 
-    // حفظ درجات الطالب
+    // حفظ أو تحديث درجات الطالب
     private async Task SaveAsync()
     {
+        if (StudentId <= 0 || GroupSubjectId <= 0)
+        {
+            if (Shell.Current != null)
+            {
+                await Shell.Current.DisplayAlert("تنبيه", "بيانات الطالب أو المادة غير مكتملة", "موافق");
+            }
+            return;
+        }
+
         var gradeRecord = new SubjectGroupStudentGrade
         {
             Id = GradeId,
@@ -173,38 +215,45 @@ public partial class SubjectGroupStudentGradeViewModel : ObservableObject
         bool success = await _gradeService.SaveAsync(gradeRecord);
         if (success)
         {
+            GradeId = gradeRecord.Id;
+
             if (Shell.Current != null)
             {
                 await Shell.Current.DisplayAlert("نجاح", "تم حفظ درجات الطالب بنجاح", "موافق");
                 await Shell.Current.GoToAsync("..");
             }
         }
-        else
+        else if (Shell.Current != null)
         {
-            if (Shell.Current != null)
-            {
-                await Shell.Current.DisplayAlert("خطأ", "فشل في حفظ البيانات", "موافق");
-            }
+            await Shell.Current.DisplayAlert("خطأ", "فشل في حفظ البيانات", "موافق");
         }
     }
 
     // حذف السجل
     private async Task DeleteAsync()
     {
-        if (GradeId == 0)
+        if (GradeId <= 0)
         {
-            await Shell.Current!.GoToAsync("..");
+            if (Shell.Current != null)
+                await Shell.Current.GoToAsync("..");
             return;
         }
 
-        bool confirm = await Shell.Current!.DisplayAlert("تأكيد الحذف", "هل أنت متأكد من حذف سجل درجات هذا الطالب؟", "نعم", "إلغاء");
-        if (confirm)
+        if (Shell.Current == null)
+            return;
+
+        bool confirm = await Shell.Current.DisplayAlert("تأكيد الحذف", "هل أنت متأكد من حذف سجل درجات هذا الطالب؟", "نعم", "إلغاء");
+        if (!confirm)
+            return;
+
+        bool success = await _gradeService.DeleteAsync(GradeId);
+        if (success)
         {
-            bool success = await _gradeService.DeleteAsync(GradeId);
-            if (success)
-            {
-                await Shell.Current.GoToAsync("..");
-            }
+            await Shell.Current.GoToAsync("..");
+        }
+        else
+        {
+            await Shell.Current.DisplayAlert("خطأ", "فشل في حذف السجل", "موافق");
         }
     }
 }

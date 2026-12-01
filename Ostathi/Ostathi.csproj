@@ -110,6 +110,7 @@
     <MauiXaml Include="views/SubjectGroupLectureCardView.xaml" />
     <Compile Remove="viewModels/AssignmentDetailsViewModel.cs" />
     <Compile Remove="viewModels/AssignmentDetailManagementViewModel.cs" />
+    <MauiXaml Include="views/GroupSubjectStudentGradeCardView.xaml" />
   </ItemGroup>
   <ItemGroup>
     <MauiImage Include="Resources\Images\*" />
