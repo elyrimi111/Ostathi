@@ -48,35 +48,65 @@ public partial class ExportMasterViewModel : ObservableObject
 
     private async Task LoadGroupDetailsAsync(int id)
     {
-        CurrentGroup = await _context.Groups.FirstOrDefaultAsync(g => g.Id == id);
+        CurrentGroup = await _context.Groups
+            .AsNoTracking()
+            .FirstOrDefaultAsync(g => g.Id == id);
+    }
+
+    private async Task<int> ResolveSubjectIdAsync()
+    {
+        if (GroupSubjectId <= 0)
+        {
+            return 0;
+        }
+
+        var groupSubject = await _context.GroupSubjects
+            .AsNoTracking()
+            .FirstOrDefaultAsync(gs => gs.Id == GroupSubjectId);
+
+        if (groupSubject != null && GroupId <= 0)
+        {
+            GroupId = groupSubject.GroupId;
+        }
+
+        return groupSubject?.SubjectId ?? 0;
     }
 
     private async Task ClosePageAsync()
     {
-        await Shell.Current.GoToAsync("..");
+        if (Shell.Current != null)
+        {
+            await Shell.Current.GoToAsync("..");
+        }
     }
 
-    // ربط زر إكسل بالدالة الصحيحة في الخدمة
     private async Task ExportMasterExcelAsync()
     {
-        if (GroupId <= 0)
+        if (GroupId <= 0 && GroupSubjectId <= 0)
         {
-            await Shell.Current.DisplayAlert("تنبيه", "لم يتم تحديد المجموعة المستهدفة", "موافق");
+            if (Shell.Current != null)
+            {
+                await Shell.Current.DisplayAlert("تنبيه", "لم يتم تحديد المجموعة المستهدفة", "موافق");
+            }
             return;
         }
 
-        await _exportService.ExportToExcelAsync(GroupId, GroupSubjectId);
+        int subjectId = await ResolveSubjectIdAsync();
+        await _exportService.ExportToExcelAsync(GroupId, subjectId);
     }
 
-    // ربط زر PDF بالدالة الصحيحة في الخدمة
     private async Task ExportPdfAsync()
     {
-        if (GroupId <= 0)
+        if (GroupId <= 0 && GroupSubjectId <= 0)
         {
-            await Shell.Current.DisplayAlert("تنبيه", "لم يتم تحديد المجموعة المستهدفة", "موافق");
+            if (Shell.Current != null)
+            {
+                await Shell.Current.DisplayAlert("تنبيه", "لم يتم تحديد المجموعة المستهدفة", "موافق");
+            }
             return;
         }
 
-        await _exportService.ExportToPdfAsync(GroupId, GroupSubjectId);
+        int subjectId = await ResolveSubjectIdAsync();
+        await _exportService.ExportToHtmlReportAsync(GroupId, subjectId);
     }
 }

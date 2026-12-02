@@ -44,41 +44,72 @@
 
                 <!-- المجموعة المستهدفة -->
                 <VerticalStackLayout Spacing="6">
-                    <Label Text="المجموعة المستهدفة للتصدير" FontSize="13" TextColor="{StaticResource TextSecondary}" />
+                    <Label Text="المجموعة المستهدفة للتصدير"
+                           FontSize="13"
+                           TextColor="{StaticResource TextSecondary}" />
                     <local:GroupCard BindingContext="{Binding CurrentGroup}" />
                 </VerticalStackLayout>
 
-                <!-- خيارات التصدير (اكسل و PDF فقط) -->
+                <!-- خيارات التصدير -->
                 <VerticalStackLayout Spacing="14">
-                    <Label Text="اختر صيغة التصدير" FontSize="14" FontAttributes="Bold" TextColor="{StaticResource AccentYellow}" />
+                    <Label Text="اختر صيغة التصدير"
+                           FontSize="14"
+                           FontAttributes="Bold"
+                           TextColor="{StaticResource AccentYellow}" />
 
-                    <!-- خيار 1: تصدير إكسل (Excel) -->
-                    <Border BackgroundColor="{StaticResource DarkSurface}" StrokeShape="RoundRectangle 18" StrokeThickness="0" Padding="16">
-                        <Grid ColumnDefinitions="*, Auto" VerticalOptions="Center">
+                    <!-- خيار 1: تصدير إكسل (CSV / Excel) -->
+                    <Border BackgroundColor="{StaticResource DarkSurface}"
+                            StrokeShape="RoundRectangle 18"
+                            StrokeThickness="0"
+                            Padding="16">
+                        <Grid ColumnDefinitions="*, Auto" ColumnSpacing="12" VerticalOptions="Center">
                             <VerticalStackLayout Grid.Column="0" Spacing="4">
-                                <Label Text="تصدير السجل الشامل (Excel)" FontSize="14" FontAttributes="Bold" TextColor="{StaticResource TextPrimary}" />
-                                <Label Text="ملف Excel يضم كافة درجات وسجلات المجموعة بالكامل" FontSize="11" TextColor="{StaticResource TextSecondary}" />
+                                <Label Text="تصدير كشف الدرجات (Excel / CSV)"
+                                       FontSize="14"
+                                       FontAttributes="Bold"
+                                       TextColor="{StaticResource TextPrimary}" />
+                                <Label Text="يتضمن اسم الطالب، الرقم الأكاديمي، أعمال السنة، والاختبار النهائي"
+                                       FontSize="11"
+                                       TextColor="{StaticResource TextSecondary}" />
                             </VerticalStackLayout>
-                            <Button Grid.Column="1" Text="تصدير" 
+                            <Button Grid.Column="1"
+                                    Text="تصدير"
                                     Command="{Binding ExportMasterExcelCommand}"
-                                    BackgroundColor="{StaticResource AccentYellow}" 
-                                    TextColor="{StaticResource DarkBackground}" 
-                                    FontAttributes="Bold" FontSize="11" CornerRadius="10" HeightRequest="36" Padding="16,0"/>
+                                    BackgroundColor="{StaticResource AccentYellow}"
+                                    TextColor="{StaticResource DarkBackground}"
+                                    FontAttributes="Bold"
+                                    FontSize="11"
+                                    CornerRadius="10"
+                                    HeightRequest="36"
+                                    Padding="16,0"/>
                         </Grid>
                     </Border>
 
-                    <!-- خيار 2: تصدير PDF -->
-                    <Border BackgroundColor="{StaticResource DarkSurface}" StrokeShape="RoundRectangle 18" StrokeThickness="0" Padding="16">
-                        <Grid ColumnDefinitions="*, Auto" VerticalOptions="Center">
+                    <!-- خيار 2: تصدير تقرير منسق -->
+                    <Border BackgroundColor="{StaticResource DarkSurface}"
+                            StrokeShape="RoundRectangle 18"
+                            StrokeThickness="0"
+                            Padding="16">
+                        <Grid ColumnDefinitions="*, Auto" ColumnSpacing="12" VerticalOptions="Center">
                             <VerticalStackLayout Grid.Column="0" Spacing="4">
-                                <Label Text="تصدير التقرير (PDF)" FontSize="14" FontAttributes="Bold" TextColor="{StaticResource TextPrimary}" />
-                                <Label Text="تصدير كشف الحضور والتقارير بملف PDF" FontSize="11" TextColor="{StaticResource TextSecondary}" />
+                                <Label Text="تصدير التقرير المنسق"
+                                       FontSize="14"
+                                       FontAttributes="Bold"
+                                       TextColor="{StaticResource TextPrimary}" />
+                                <Label Text="تقرير جدول منسق ببيانات الطلاب وأعمال السنة والاختبار النهائي"
+                                       FontSize="11"
+                                       TextColor="{StaticResource TextSecondary}" />
                             </VerticalStackLayout>
-                            <Button Grid.Column="1" Text="تصدير" 
+                            <Button Grid.Column="1"
+                                    Text="تصدير"
                                     Command="{Binding ExportPdfCommand}"
-                                    BackgroundColor="{StaticResource DarkBackground}" 
-                                    TextColor="{StaticResource TextPrimary}" 
-                                    FontAttributes="Bold" FontSize="11" CornerRadius="10" HeightRequest="36" Padding="16,0"/>
+                                    BackgroundColor="{StaticResource DarkBackground}"
+                                    TextColor="{StaticResource TextPrimary}"
+                                    FontAttributes="Bold"
+                                    FontSize="11"
+                                    CornerRadius="10"
+                                    HeightRequest="36"
+                                    Padding="16,0"/>
                         </Grid>
                     </Border>
 
