@@ -20,6 +20,9 @@ public class GroupSubjectLuctersConfiguration : IEntityTypeConfiguration<GroupSu
         builder.Property(x => x.LectureId)
                .IsRequired();
 
+        builder.Property(x => x.TeacherId)
+               .IsRequired();
+
         builder.Property(x => x.LectureNumber)
                .IsRequired()
                .HasDefaultValue(1);
@@ -40,8 +43,15 @@ public class GroupSubjectLuctersConfiguration : IEntityTypeConfiguration<GroupSu
                .HasForeignKey(x => x.LectureId)
                .OnDelete(DeleteBehavior.Cascade);
 
+        // Configure required foreign key referencing Teacher navigation property.
+        builder.HasOne(x => x.Teacher)
+               .WithMany()
+               .HasForeignKey(x => x.TeacherId)
+               .OnDelete(DeleteBehavior.Restrict);
+
         // Add indexes to speed up lookups and enforce uniqueness per group-subject and lecture.
         builder.HasIndex(x => x.GroupSubjectId);
+        builder.HasIndex(x => x.TeacherId);
         builder.HasIndex(x => new { x.GroupSubjectId, x.LectureId })
                .IsUnique();
     }

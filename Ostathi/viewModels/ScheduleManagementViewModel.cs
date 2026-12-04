@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Controls;
 using Ostathi.Services;
@@ -11,8 +12,8 @@ namespace Ostathi;
 
 public class ScheduleManagementViewModel : BindableObject
 {
-    private readonly LucterService _lucterService;
-    private readonly ScheduleService _scheduleService;
+    private readonly AppDbContext _dbContext = new();
+    private bool _isLoading;
 
     private WeekDay _selectedWeekDay = WeekDay.Saturday;
     public WeekDay SelectedWeekDay
@@ -25,12 +26,11 @@ public class ScheduleManagementViewModel : BindableObject
                 _selectedWeekDay = value;
                 OnPropertyChanged(nameof(SelectedWeekDay));
                 OnPropertyChanged(nameof(SelectedDay));
-                _ = LoadLecturesAsync();
+                _ = LoadScheduleAsync();
             }
         }
     }
 
-    // إبقاء SelectedDay لسهولة الربط مع الواجهة أو الأزرار النصية
     public string SelectedDay
     {
         get => ToArabicDayName(_selectedWeekDay);
@@ -44,41 +44,39 @@ public class ScheduleManagementViewModel : BindableObject
         }
     }
 
-    private Lecture? _nextLecture;
-    public Lecture? NextLecture
+    private GroupSubject? _nextGroupSubject;
+    public GroupSubject? NextGroupSubject
     {
-        get => _nextLecture;
+        get => _nextGroupSubject;
         private set
         {
-            if (_nextLecture != value)
+            if (_nextGroupSubject != value)
             {
-                _nextLecture = value;
-                OnPropertyChanged(nameof(NextLecture));
-                OnPropertyChanged(nameof(HasNextLecture));
+                _nextGroupSubject = value;
+                OnPropertyChanged(nameof(NextGroupSubject));
+                OnPropertyChanged(nameof(HasNextGroupSubject));
             }
         }
     }
 
-    public bool HasNextLecture => NextLecture is not null;
+    public bool HasNextGroupSubject => NextGroupSubject is not null;
 
-    public ObservableCollection<Lecture> LecturesList { get; }
+    public ObservableCollection<GroupSubject> GroupSubjectsList { get; }
 
     public ICommand AddLectureCommand { get; }
-    public ICommand EditLectureCommand { get; }
-    public ICommand DeleteLectureCommand { get; }
-    public ICommand LoadLecturesCommand { get; }
+    public ICommand EditGroupSubjectCommand { get; }
+    public ICommand DeleteGroupSubjectCommand { get; }
+    public ICommand LoadScheduleCommand { get; }
     public ICommand SelectDayCommand { get; }
 
-    public ScheduleManagementViewModel(LucterService lucterService, ScheduleService? scheduleService = null)
+    public ScheduleManagementViewModel()
     {
-        _lucterService = lucterService;
-        _scheduleService = scheduleService ?? new ScheduleService();
-        LecturesList = new ObservableCollection<Lecture>();
+        GroupSubjectsList = new ObservableCollection<GroupSubject>();
 
         AddLectureCommand = new Command(async () => await OnAddLectureExecuted());
-        EditLectureCommand = new Command<Lecture>(async (lecture) => await OnEditLectureExecuted(lecture));
-        DeleteLectureCommand = new Command<Lecture>(async (lecture) => await OnDeleteLectureExecuted(lecture));
-        LoadLecturesCommand = new Command(async () => await LoadLecturesAsync());
+        EditGroupSubjectCommand = new Command<GroupSubject>(async (gs) => await OnEditGroupSubjectExecuted(gs));
+        DeleteGroupSubjectCommand = new Command<GroupSubject>(async (gs) => await OnDeleteGroupSubjectExecuted(gs));
+        LoadScheduleCommand = new Command(async () => await LoadScheduleAsync());
         SelectDayCommand = new Command<string>((dayStr) =>
         {
             if (!string.IsNullOrWhiteSpace(dayStr))
@@ -87,79 +85,127 @@ public class ScheduleManagementViewModel : BindableObject
             }
         });
 
-        MessengerService.LectureAdded += OnLectureAdded;
+        MessengerService.LectureAdded += OnScheduleChanged;
 
-        _ = LoadLecturesAsync();
+        _ = LoadScheduleAsync();
     }
 
-    private void OnLectureAdded()
+    private void OnScheduleChanged()
     {
         MainThread.BeginInvokeOnMainThread(() =>
         {
-            _ = LoadLecturesAsync();
+            _ = LoadScheduleAsync();
         });
     }
 
-    public async Task LoadLecturesAsync()
+    public async Task LoadScheduleAsync()
     {
-        var allLectures = await _lucterService.GetAllLecturesAsync();
+        if (_isLoading) return;
+        _isLoading = true;
 
-        // تحديث المحاضرة القادمة تلقائياً
-        NextLecture = _scheduleService.GetNextLecture(allLectures);
-
-        // تصفية وترتيب محاضرات اليوم المختار
-        var filteredLectures = allLectures
-            .Where(l => !l.IsCancelled && l.DayOfWeek == SelectedWeekDay)
-            .OrderBy(l => l.StartTime)
-            .ToList();
-
-        MainThread.BeginInvokeOnMainThread(() =>
+        try
         {
-            LecturesList.Clear();
-            foreach (var lecture in filteredLectures)
+            var allGroupSubjects = await _dbContext.GroupSubjects
+                .AsNoTracking()
+                .Include(gs => gs.Group)
+                .Include(gs => gs.Subject)
+                .Where(gs => gs.Status != "Archived")
+                .ToListAsync();
+
+            var now = DateTime.Now;
+            var nowTime = now.TimeOfDay;
+            var currentWeekDay = GetCurrentWeekDay(now.DayOfWeek);
+
+            // تحديد الموعد القادم بناءً على DayOfWeek و StartTime/EndTime
+            NextGroupSubject = allGroupSubjects
+                .Where(gs => gs.DayOfWeek == currentWeekDay && gs.EndTime >= nowTime)
+                .OrderBy(gs => gs.StartTime)
+                .FirstOrDefault()
+                ?? allGroupSubjects
+                    .OrderBy(gs => gs.DayOfWeek < currentWeekDay ? (int)gs.DayOfWeek + 7 : (int)gs.DayOfWeek)
+                    .ThenBy(gs => gs.StartTime)
+                    .FirstOrDefault();
+
+            // عنصر واحد لكل GroupSubject في اليوم المختار بدون تكرار
+            var filteredGroupSubjects = allGroupSubjects
+                .Where(gs => gs.DayOfWeek == SelectedWeekDay)
+                .GroupBy(gs => gs.Id)
+                .Select(g => g.First())
+                .OrderBy(gs => gs.StartTime)
+                .ToList();
+
+            MainThread.BeginInvokeOnMainThread(() =>
             {
-                LecturesList.Add(lecture);
-            }
-        });
+                GroupSubjectsList.Clear();
+                foreach (var item in filteredGroupSubjects)
+                {
+                    GroupSubjectsList.Add(item);
+                }
+            });
+        }
+        finally
+        {
+            _isLoading = false;
+        }
     }
 
     private async Task OnAddLectureExecuted()
     {
+        if (Shell.Current == null) return;
         await Shell.Current.GoToAsync(nameof(AddUpdateLecturePage));
     }
 
-    private async Task OnEditLectureExecuted(Lecture? lecture)
+    private async Task OnEditGroupSubjectExecuted(GroupSubject? groupSubject)
     {
-        if (lecture is null) return;
-
-        await Shell.Current.GoToAsync($"{nameof(AddUpdateLecturePage)}?LectureId={lecture.Id}");
+        if (groupSubject is null || Shell.Current == null) return;
+        await Shell.Current.GoToAsync(
+            $"{nameof(SubjectGroupLecturesPage)}?GroupId={groupSubject.GroupId}&SubjectId={groupSubject.SubjectId}");
     }
 
-    private async Task OnDeleteLectureExecuted(Lecture? lecture)
+    private async Task OnDeleteGroupSubjectExecuted(GroupSubject? groupSubject)
     {
-        if (lecture is null) return;
+        if (groupSubject is null || Shell.Current == null) return;
+
+        string subjectName = groupSubject.Subject?.Name ?? $"مادة #{groupSubject.SubjectId}";
+        string groupName = groupSubject.Group?.Name ?? $"مجموعة #{groupSubject.GroupId}";
 
         bool isConfirmed = await Shell.Current.DisplayAlert(
             "تأكيد الحذف",
-            $"هل أنت متأكد من حذف المحاضرة في قاعة \"{lecture.HallName}\"؟",
+            $"هل أنت متأكد من حذف ارتباط المادة \"{subjectName}\" مع المجموعة \"{groupName}\"؟",
             "نعم، احذف",
             "إلغاء");
 
-        if (isConfirmed)
+        if (!isConfirmed) return;
+
+        try
         {
-            try
+            var entity = await _dbContext.GroupSubjects.FirstOrDefaultAsync(x => x.Id == groupSubject.Id);
+            if (entity != null)
             {
-                await _lucterService.DeleteLectureAsync(lecture);
-                await LoadLecturesAsync();
-                await Shell.Current.DisplayAlert("نجاح", "تم حذف المحاضرة بنجاح.", "موافق");
-            }
-            catch (Exception ex)
-            {
-                var errorMsg = ex.InnerException != null ? ex.InnerException.Message : ex.Message;
-                await Shell.Current.DisplayAlert("خطأ", $"فشل حذف المحاضرة: {errorMsg}", "موافق");
+                _dbContext.GroupSubjects.Remove(entity);
+                await _dbContext.SaveChangesAsync();
+                await LoadScheduleAsync();
+                await Shell.Current.DisplayAlert("نجاح", "تم الحذف بنجاح.", "موافق");
             }
         }
+        catch (Exception ex)
+        {
+            var errorMsg = ex.InnerException?.Message ?? ex.Message;
+            await Shell.Current.DisplayAlert("خطأ", $"فشل الحذف: {errorMsg}", "موافق");
+        }
     }
+
+    public static WeekDay GetCurrentWeekDay(DayOfWeek dayOfWeek) => dayOfWeek switch
+    {
+        DayOfWeek.Saturday => WeekDay.Saturday,
+        DayOfWeek.Sunday => WeekDay.Sunday,
+        DayOfWeek.Monday => WeekDay.Monday,
+        DayOfWeek.Tuesday => WeekDay.Tuesday,
+        DayOfWeek.Wednesday => WeekDay.Wednesday,
+        DayOfWeek.Thursday => WeekDay.Thursday,
+        DayOfWeek.Friday => WeekDay.Friday,
+        _ => WeekDay.Saturday
+    };
 
     public static string ToArabicDayName(WeekDay day) => day switch
     {
@@ -187,6 +233,6 @@ public class ScheduleManagementViewModel : BindableObject
 
     public void Cleanup()
     {
-        MessengerService.LectureAdded -= OnLectureAdded;
+        MessengerService.LectureAdded -= OnScheduleChanged;
     }
 }

@@ -18,6 +18,13 @@ public class GroupSubject
     // Navigation property for the related Subject
     public Subject? Subject { get; set; }
 
+    // يوم المادة في الأسبوع
+    public WeekDay DayOfWeek { get; set; } = WeekDay.Saturday;
+
+    // توقيت بداية ونهاية المادة في هذا اليوم
+    public TimeSpan StartTime { get; set; }
+    public TimeSpan EndTime { get; set; }
+
     // Current status of the subject assignment within the group (e.g., Active, Completed, Archived)
     public string Status { get; set; } = "Active";
 

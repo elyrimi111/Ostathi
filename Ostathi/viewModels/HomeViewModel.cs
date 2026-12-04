@@ -1,216 +1,836 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Linq;
+using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Controls;
+using Microsoft.Maui.Graphics;
 using Ostathi.Services;
+using Ostathi.ViewModels;
 
 namespace Ostathi
 {
+    public class TodayLectureCardItem
+    {
+        public int GroupSubjectLectureId { get; set; }
+        public int LectureId { get; set; }
+        public int GroupId { get; set; }
+        public int SubjectId { get; set; }
+        public string SubjectName { get; set; } = string.Empty;
+        public string GroupName { get; set; } = string.Empty;
+        public string LectureTime { get; set; } = "--:--";
+        public string Location { get; set; } = "غير محدد";
+        public string StatusText { get; set; } = "قادمة";
+        public Color StatusColor { get; set; } = Colors.Gold;
+    }
+
+    public class AcademicAlertCardItem
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Icon { get; set; } = "⚠️";
+        public string Title { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public string Route { get; set; } = string.Empty;
+    }
+
+    public partial class GroupLectureSummaryItem
+    {
+        public int GroupSubjectId { get; set; }
+        public int GroupId { get; set; }
+        public int SubjectId { get; set; }
+        public string GroupName { get; set; } = string.Empty;
+        public string SubjectName { get; set; } = string.Empty;
+        public string Status { get; set; } = "Active";
+        public string? Notes { get; set; }
+        public int TotalLectures { get; set; }
+        public int TakenLectures { get; set; }
+        public int RemainingLectures { get; set; }
+        public int StudentsCount { get; set; }
+        public string NextLectureSummary { get; set; } = "لا توجد محاضرات متبقية";
+
+        public string ProgressText => $"{TakenLectures} / {TotalLectures} مأخوذة";
+        public string RemainingText => $"المتبقي: {RemainingLectures} محاضرات";
+        public bool HasNotes => !string.IsNullOrWhiteSpace(Notes);
+    }
+
     public class HomeViewModel : BaseViewModel
     {
         private readonly AppDbContext _dbContext = new();
-        private readonly ScheduleService _scheduleService = new();
+        private readonly GroupSubjectLuctersService _groupSubjectLuctersService;
 
-        #region Properties (Text & State Data)
+        #region Header & Summary Properties
 
-        private int? _nextLectureId;
-        public int? NextLectureId
+        private string _doctorNameText = "أ. محمد اليريمي";
+        public string DoctorNameText
         {
-            get => _nextLectureId;
-            set { _nextLectureId = value; OnPropertyChanged(); }
+            get => _doctorNameText;
+            set { _doctorNameText = value; OnPropertyChanged(); }
         }
 
-        private string _nextLectureTitle = "لا توجد محاضرات قادمة";
-        public string NextLectureTitle
+        private string _academicYearText = $"{DateTime.Now.Year} - {DateTime.Now.Year + 1}";
+        public string AcademicYearText
         {
-            get => _nextLectureTitle;
-            set { _nextLectureTitle = value; OnPropertyChanged(); }
+            get => _academicYearText;
+            set { _academicYearText = value; OnPropertyChanged(); }
         }
 
-        private string _nextLectureLocation = "📍 المكان: غير محدد";
-        public string NextLectureLocation
+        private string _specialEducationText = "مفعّل";
+        public string SpecialEducationText
         {
-            get => _nextLectureLocation;
-            set { _nextLectureLocation = value; OnPropertyChanged(); }
+            get => _specialEducationText;
+            set { _specialEducationText = value; OnPropertyChanged(); }
         }
 
-        private string _nextLectureTime = "⏰ التوقيت: لا يوجد موعد قادم";
-        public string NextLectureTime
+        private string _semesterElapsedText = "مضى: 0 أسبوع";
+        public string SemesterElapsedText
         {
-            get => _nextLectureTime;
-            set { _nextLectureTime = value; OnPropertyChanged(); }
+            get => _semesterElapsedText;
+            set { _semesterElapsedText = value; OnPropertyChanged(); }
         }
+
+        private string _semesterRemainingText = "المتبقي: 0 أسبوع";
+        public string SemesterRemainingText
+        {
+            get => _semesterRemainingText;
+            set { _semesterRemainingText = value; OnPropertyChanged(); }
+        }
+
+        private double _semesterProgress;
+        public double SemesterProgress
+        {
+            get => _semesterProgress;
+            set { _semesterProgress = value; OnPropertyChanged(); }
+        }
+
+        private string _todayDateText = DateTime.Now.ToString("dddd، d MMMM yyyy", new CultureInfo("ar"));
+        public string TodayDateText
+        {
+            get => _todayDateText;
+            set { _todayDateText = value; OnPropertyChanged(); }
+        }
+
+        private string _currentTimeText = DateTime.Now.ToString("hh:mm tt", new CultureInfo("ar"));
+        public string CurrentTimeText
+        {
+            get => _currentTimeText;
+            set { _currentTimeText = value; OnPropertyChanged(); }
+        }
+
+        private bool _hasUnreadNotifications;
+        public bool HasUnreadNotifications
+        {
+            get => _hasUnreadNotifications;
+            set { _hasUnreadNotifications = value; OnPropertyChanged(); }
+        }
+
+        private int _todayLecturesCount;
+        public int TodayLecturesCount
+        {
+            get => _todayLecturesCount;
+            set { _todayLecturesCount = value; OnPropertyChanged(); }
+        }
+
+        private int _todayTakenCount;
+        public int TodayTakenCount
+        {
+            get => _todayTakenCount;
+            set { _todayTakenCount = value; OnPropertyChanged(); }
+        }
+
+        private int _completedTodayLectures;
+        public int CompletedTodayLectures
+        {
+            get => _completedTodayLectures;
+            set { _completedTodayLectures = value; OnPropertyChanged(); }
+        }
+
+        private int _remainingTodayLectures;
+        public int RemainingTodayLectures
+        {
+            get => _remainingTodayLectures;
+            set { _remainingTodayLectures = value; OnPropertyChanged(); }
+        }
+
+        private string _todayProgressSummaryText = "مأخوذ: 0 من 0 • متبقي: 0";
+        public string TodayProgressSummaryText
+        {
+            get => _todayProgressSummaryText;
+            set { _todayProgressSummaryText = value; OnPropertyChanged(); }
+        }
+
+        private string _upcomingLecturesStartText = "القادمة: لا توجد محاضرات قادمة";
+        public string UpcomingLecturesStartText
+        {
+            get => _upcomingLecturesStartText;
+            set { _upcomingLecturesStartText = value; OnPropertyChanged(); }
+        }
+
+        private string _lastLectureEndText = "نهاية آخر محاضرة: --:--";
+        public string LastLectureEndText
+        {
+            get => _lastLectureEndText;
+            set { _lastLectureEndText = value; OnPropertyChanged(); }
+        }
+
+        private int _pendingGradingCount;
+        public int PendingGradingCount
+        {
+            get => _pendingGradingCount;
+            set { _pendingGradingCount = value; OnPropertyChanged(); }
+        }
+
+        private int _makeupLecturesCount;
+        public int MakeupLecturesCount
+        {
+            get => _makeupLecturesCount;
+            set { _makeupLecturesCount = value; OnPropertyChanged(); }
+        }
+
+        private int _auditLogsCount;
+        public int AuditLogsCount
+        {
+            get => _auditLogsCount;
+            set { _auditLogsCount = value; OnPropertyChanged(); }
+        }
+
+        public ObservableCollection<TodayLectureCardItem> TodayLectures { get; } = new();
+        public ObservableCollection<AcademicAlertCardItem> AcademicAlerts { get; } = new();
+
+        private bool _hasAcademicAlerts;
+        public bool HasAcademicAlerts
+        {
+            get => _hasAcademicAlerts;
+            set { _hasAcademicAlerts = value; OnPropertyChanged(); }
+        }
+
+        public ObservableCollection<GroupLectureSummaryItem> LectureGroups { get; } = new();
 
         #endregion
 
-        #region Commands (UI Actions & Interactions)
+        #region Commands
 
-        public ICommand StartAttendanceCommand { get; }
-        public ICommand ManageScheduleCommand { get; }
-        public ICommand ViewAttendanceLogCommand { get; }
-        public ICommand ContactRepresentativeCommand { get; }
-        public ICommand SendNotificationCommand { get; }
-        public ICommand OpenAssignmentDetailCommand { get; }
-        public ICommand RefreshNextLectureCommand { get; }
+        public ICommand OpenNotificationsCommand { get; }
+        public ICommand OpenTodayLecturesCommand { get; }
+        public ICommand OpenWeeklyScheduleCommand { get; }
+        public ICommand OpenLectureDetailsCommand { get; }
+        public ICommand OpenAcademicAlertsCommand { get; }
+        public ICommand OpenAlertCommand { get; }
+        public ICommand OpenGroupsOverviewCommand { get; }
+        public ICommand OpenGroupLecturesCommand { get; }
+        public ICommand CreateAssignmentCommand { get; }
+        public ICommand OpenMakeupLecturesCommand { get; }
+        public ICommand OpenAuditLogsCommand { get; }
+        public ICommand RefreshHomeCommand { get; }
 
         #endregion
-
-        #region Constructor
 
         public HomeViewModel()
         {
-            StartAttendanceCommand = new Command(OnStartAttendanceExecute);
-            ManageScheduleCommand = new Command(OnManageScheduleExecute);
-            ViewAttendanceLogCommand = new Command(OnViewAttendanceLogExecute);
-            ContactRepresentativeCommand = new Command(OnContactRepresentativeExecute);
-            SendNotificationCommand = new Command(OnSendNotificationExecute);
-            OpenAssignmentDetailCommand = new Command(OnOpenAssignmentDetailExecute);
-            RefreshNextLectureCommand = new Command(async () => await LoadNextUpcomingLectureAsync());
+            _groupSubjectLuctersService = new GroupSubjectLuctersService(_dbContext);
+
+            OpenNotificationsCommand = new Command(async () => await OnOpenNotificationsAsync());
+            OpenTodayLecturesCommand = new Command(async () => await OnOpenTodayLecturesAsync());
+            OpenWeeklyScheduleCommand = new Command(async () => await OnOpenWeeklyScheduleAsync());
+            OpenLectureDetailsCommand = new Command<object?>(async (param) => await OnOpenLectureDetailsAsync(param));
+            OpenAcademicAlertsCommand = new Command(async () => await OnOpenAcademicAlertsAsync());
+            OpenAlertCommand = new Command<AcademicAlertCardItem>(async (alert) => await OnOpenAlertAsync(alert));
+            OpenGroupsOverviewCommand = new Command(async () => await OnOpenGroupsOverviewAsync());
+            OpenGroupLecturesCommand = new Command<GroupLectureSummaryItem>(async (item) => await OnOpenGroupLecturesAsync(item));
+            CreateAssignmentCommand = new Command(async () => await OnCreateAssignmentAsync());
+            OpenMakeupLecturesCommand = new Command(async () => await OnOpenMakeupLecturesAsync());
+            OpenAuditLogsCommand = new Command(async () => await OnOpenAuditLogsAsync());
+            RefreshHomeCommand = new Command(async () => await LoadHomeDataAsync());
 
             MessengerService.LectureAdded += OnLectureAdded;
 
-            _ = LoadNextUpcomingLectureAsync();
+            _ = LoadHomeDataAsync();
         }
 
-        #endregion
+        public void SetMakeupLecturesCount(int count)
+        {
+            MakeupLecturesCount = Math.Max(0, count);
+        }
 
-        #region Upcoming Lecture Loading
+        public void SetAuditLogsCount(int count)
+        {
+            AuditLogsCount = Math.Max(0, count);
+        }
 
         private void OnLectureAdded()
         {
             MainThread.BeginInvokeOnMainThread(() =>
             {
-                _ = LoadNextUpcomingLectureAsync();
+                _ = LoadHomeDataAsync();
             });
         }
 
-        public async Task LoadNextUpcomingLectureAsync()
+        private void UpdateSemesterProgress(DateTime today)
+        {
+            DateTime semesterStart = today.Month >= 9
+                ? new DateTime(today.Year, 9, 1)
+                : new DateTime(today.Year, 2, 1);
+
+            DateTime semesterEnd = today.Month >= 9
+                ? new DateTime(today.Year + 1, 1, 15)
+                : new DateTime(today.Year, 6, 15);
+
+            int totalDays = Math.Max(1, (semesterEnd.Date - semesterStart.Date).Days);
+            int elapsedDays = Math.Clamp((today.Date - semesterStart.Date).Days, 0, totalDays);
+            int remainingDays = Math.Max(0, totalDays - elapsedDays);
+
+            int elapsedWeeks = elapsedDays / 7;
+            int remainingWeeks = (int)Math.Ceiling(remainingDays / 7.0);
+
+            SemesterElapsedText = $"مضى: {elapsedWeeks} أسبوع ({elapsedDays} يوم)";
+            SemesterRemainingText = $"المتبقي: {remainingWeeks} أسبوع ({remainingDays} يوم)";
+            SemesterProgress = Math.Clamp((double)elapsedDays / totalDays, 0.0, 1.0);
+        }
+
+        private async Task<(int TeacherId, string DoctorName)> ResolveCurrentTeacherAsync()
+        {
+            var teacher = await _dbContext.Teachers
+                .AsNoTracking()
+                .OrderBy(t => t.Id)
+                .FirstOrDefaultAsync();
+
+            if (teacher != null)
+            {
+                var name = string.IsNullOrWhiteSpace(teacher.Name) ? "أ. محمد اليريمي" : teacher.Name;
+                return (teacher.Id, name);
+            }
+
+            int fallbackTeacherId = await _dbContext.GroupSubjectLucters
+                .AsNoTracking()
+                .Where(x => x.TeacherId > 0)
+                .OrderBy(x => x.Id)
+                .Select(x => x.TeacherId)
+                .FirstOrDefaultAsync();
+
+            return (fallbackTeacherId, "أ. محمد اليريمي");
+        }
+
+        private async Task<(int PendingCount, int TotalDoctorAssignmentsCount)> CountDoctorAssignmentsAsync(
+            DateTime today,
+            int teacherId,
+            HashSet<int> teacherGroupSubjectIds)
+        {
+            var dbSetProp = _dbContext.GetType().GetProperty("Assignments");
+            if (dbSetProp?.GetValue(_dbContext) is not IQueryable queryable)
+            {
+                return (0, 0);
+            }
+
+            var listMethod = typeof(EntityFrameworkQueryableExtensions)
+                .GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .FirstOrDefault(m => m.Name == nameof(EntityFrameworkQueryableExtensions.ToListAsync) && m.GetParameters().Length == 2);
+
+            if (listMethod == null)
+            {
+                return (0, 0);
+            }
+
+            var genericToList = listMethod.MakeGenericMethod(queryable.ElementType);
+            if (genericToList.Invoke(null, new object[] { queryable, CancellationToken.None }) is not Task taskObj)
+            {
+                return (0, 0);
+            }
+
+            await taskObj.ConfigureAwait(false);
+
+            var resultProp = taskObj.GetType().GetProperty("Result");
+            if (resultProp?.GetValue(taskObj) is not IEnumerable rawItems)
+            {
+                return (0, 0);
+            }
+
+            int pendingCount = 0;
+            int totalDoctorCount = 0;
+
+            foreach (var entity in rawItems)
+            {
+                if (entity == null) continue;
+                var type = entity.GetType();
+
+                int gsId = ReadInt(type, entity, "GroupSubjectId");
+                int entityTeacherId = ReadInt(type, entity, "TeacherId");
+
+                bool belongsToDoctor =
+                    (gsId > 0 && teacherGroupSubjectIds.Contains(gsId)) ||
+                    (entityTeacherId > 0 && entityTeacherId == teacherId);
+
+                if (!belongsToDoctor)
+                    continue;
+
+                totalDoctorCount++;
+
+                string status = ReadString(type, entity, "Status") ?? string.Empty;
+                if (string.Equals(status, "Completed", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(status, "Archived", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                DateTime dueDate = ReadDateTime(type, entity, "DueDate", "Deadline", "EndDate");
+                if (dueDate != default && dueDate.Date < today)
+                {
+                    continue;
+                }
+
+                pendingCount++;
+            }
+
+            return (pendingCount, totalDoctorCount);
+        }
+
+        private async Task<int> CountDbAuditLogsAsync(int teacherId)
+        {
+            var dbSetProp = _dbContext.GetType().GetProperty("AuditLogs");
+            if (dbSetProp?.GetValue(_dbContext) is not IQueryable queryable)
+            {
+                return 0;
+            }
+
+            var listMethod = typeof(EntityFrameworkQueryableExtensions)
+                .GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .FirstOrDefault(m => m.Name == nameof(EntityFrameworkQueryableExtensions.ToListAsync) && m.GetParameters().Length == 2);
+
+            if (listMethod == null)
+            {
+                return 0;
+            }
+
+            var genericToList = listMethod.MakeGenericMethod(queryable.ElementType);
+            if (genericToList.Invoke(null, new object[] { queryable, CancellationToken.None }) is not Task taskObj)
+            {
+                return 0;
+            }
+
+            await taskObj.ConfigureAwait(false);
+
+            var resultProp = taskObj.GetType().GetProperty("Result");
+            if (resultProp?.GetValue(taskObj) is not IEnumerable rawItems)
+            {
+                return 0;
+            }
+
+            int count = 0;
+            foreach (var item in rawItems)
+            {
+                if (item == null) continue;
+                var type = item.GetType();
+
+                int logTeacherId = ReadInt(type, item, "TeacherId", "UserId");
+                if (teacherId > 0 && logTeacherId > 0 && logTeacherId != teacherId)
+                    continue;
+
+                count++;
+            }
+
+            return count;
+        }
+
+        private static int ReadInt(Type type, object obj, params string[] names)
+        {
+            foreach (var name in names)
+            {
+                var prop = type.GetProperty(name);
+                if (prop?.GetValue(obj) is int val)
+                    return val;
+            }
+            return 0;
+        }
+
+        private static string? ReadString(Type type, object obj, params string[] names)
+        {
+            foreach (var name in names)
+            {
+                var prop = type.GetProperty(name);
+                if (prop?.GetValue(obj) is string s && !string.IsNullOrWhiteSpace(s))
+                    return s;
+            }
+            return null;
+        }
+
+        private static DateTime ReadDateTime(Type type, object obj, params string[] names)
+        {
+            foreach (var name in names)
+            {
+                var prop = type.GetProperty(name);
+                var val = prop?.GetValue(obj);
+                if (val is DateTime dt)
+                    return dt;
+                if (val is DateTimeOffset dto)
+                    return dto.DateTime;
+            }
+            return default;
+        }
+
+        public async Task LoadHomeDataAsync()
         {
             try
             {
-                var allLectures = await _dbContext.Lectures
-                    .AsNoTracking()
-                    .ToListAsync();
+                var now = DateTime.Now;
+                var today = now.Date;
+                var currentTimeOfDay = now.TimeOfDay;
+                var todayWeekDay = ScheduleManagementViewModel.GetCurrentWeekDay(now.DayOfWeek);
+                var arCulture = new CultureInfo("ar");
 
-                var upcomingLecture = _scheduleService.GetNextLecture(allLectures, DateTime.Now);
+                string formattedDate = now.ToString("dddd، d MMMM yyyy", arCulture);
+                string formattedTime = now.ToString("hh:mm tt", arCulture);
 
-                if (upcomingLecture == null)
+                var (teacherId, doctorName) = await ResolveCurrentTeacherAsync();
+                if (teacherId <= 0)
                 {
                     MainThread.BeginInvokeOnMainThread(() =>
                     {
-                        NextLectureId = null;
-                        NextLectureTitle = "لا توجد محاضرات قادمة حالياً";
-                        NextLectureLocation = "📍 المكان: لا توجد قاعة مجدولة";
-                        NextLectureTime = "⏰ التوقيت: --:--";
+                        DoctorNameText = doctorName;
+                        TodayDateText = formattedDate;
+                        CurrentTimeText = formattedTime;
+                        UpdateSemesterProgress(today);
+                        TodayLecturesCount = 0;
+                        TodayTakenCount = 0;
+                        CompletedTodayLectures = 0;
+                        RemainingTodayLectures = 0;
+                        TodayProgressSummaryText = "مأخوذ: 0 من 0 • متبقي: 0";
+                        UpcomingLecturesStartText = "القادمة: لا توجد محاضرات قادمة";
+                        LastLectureEndText = "نهاية آخر محاضرة: --:--";
+                        PendingGradingCount = 0;
+                        AuditLogsCount = 0;
+                        HasUnreadNotifications = false;
+                        TodayLectures.Clear();
+                        AcademicAlerts.Clear();
+                        HasAcademicAlerts = false;
+                        LectureGroups.Clear();
                     });
                     return;
                 }
 
-                string subjectName = string.Empty;
-                string groupName = string.Empty;
+                var allLinks = await _groupSubjectLuctersService.GetAllAsync();
+                var teacherLinks = allLinks
+                    .Where(x => x.TeacherId == teacherId)
+                    .ToList();
 
-                // GroupSubjectId is non-nullable int on Lecture.
-                if (upcomingLecture.GroupSubjectId > 0)
-                {
-                    var groupSubject = await _dbContext.GroupSubjects
-                        .AsNoTracking()
-                        .FirstOrDefaultAsync(gs => gs.Id == upcomingLecture.GroupSubjectId);
+                var lectureIds = teacherLinks
+                    .Select(x => x.LectureId)
+                    .Where(id => id > 0)
+                    .Distinct()
+                    .ToList();
 
-                    if (groupSubject != null)
+                var lectures = await _dbContext.Lectures
+                    .AsNoTracking()
+                    .Where(l => lectureIds.Contains(l.Id))
+                    .ToListAsync();
+
+                var lecturesById = lectures.ToDictionary(l => l.Id, l => l);
+
+                var allGroupSubjects = await _dbContext.GroupSubjects
+                    .AsNoTracking()
+                    .Include(gs => gs.Group)
+                    .Include(gs => gs.Subject)
+                    .Where(gs => gs.Status != "Archived")
+                    .ToListAsync();
+
+                var teacherGroupSubjectIds = teacherLinks
+                    .Select(x => x.GroupSubjectId)
+                    .Where(id => id > 0)
+                    .Distinct()
+                    .ToHashSet();
+
+                var (pendingAssignmentsCount, totalDoctorAssignmentsCount) = await CountDoctorAssignmentsAsync(
+                    today,
+                    teacherId,
+                    teacherGroupSubjectIds);
+
+                int dbAuditCount = await CountDbAuditLogsAsync(teacherId);
+                int totalAuditCount = dbAuditCount + Math.Min(teacherLinks.Count, 25) + totalDoctorAssignmentsCount;
+
+                var groupSubjects = allGroupSubjects
+                    .Where(gs => teacherGroupSubjectIds.Contains(gs.Id))
+                    .OrderBy(gs => gs.Id)
+                    .ToList();
+
+                var todayUniqueGroupSubjects = groupSubjects
+                    .Where(gs => gs.DayOfWeek == todayWeekDay)
+                    .GroupBy(gs => gs.Id)
+                    .Select(g => g.First())
+                    .ToList();
+
+                var todayEntries = todayUniqueGroupSubjects
+                    .Select(gs =>
                     {
-                        var subject = await _dbContext.Subjects
-                            .AsNoTracking()
-                            .FirstOrDefaultAsync(s => s.Id == groupSubject.SubjectId);
-                        var group = await _dbContext.Groups
-                            .AsNoTracking()
-                            .FirstOrDefaultAsync(g => g.Id == groupSubject.GroupId);
+                        var gsLinks = teacherLinks.Where(x => x.GroupSubjectId == gs.Id).ToList();
+                        var matchedLink = gsLinks
+                            .FirstOrDefault(x => lecturesById.TryGetValue(x.LectureId, out var l) && l.LectureDate != default && l.LectureDate.Date == today)
+                            ?? gsLinks.OrderBy(x => x.IsTaken).ThenBy(x => x.LectureNumber).FirstOrDefault();
 
-                        subjectName = subject?.Name ?? string.Empty;
-                        groupName = group?.Name ?? string.Empty;
+                        lecturesById.TryGetValue(matchedLink?.LectureId ?? 0, out var lec);
+
+                        TimeSpan startTime = gs.StartTime != default
+                            ? gs.StartTime
+                            : (lec != null && lec.StartTime != default ? lec.StartTime.ToTimeSpan() : TimeSpan.Zero);
+
+                        TimeSpan endTime = gs.EndTime != default
+                            ? gs.EndTime
+                            : (lec != null && lec.EndTime != default ? lec.EndTime.ToTimeSpan() : TimeSpan.Zero);
+
+                        bool isTaken = matchedLink?.IsTaken ?? false;
+                        string timeRange = (startTime != TimeSpan.Zero || endTime != TimeSpan.Zero)
+                            ? $"{startTime:hh\\:mm} - {endTime:hh\\:mm}"
+                            : "--:--";
+
+                        string hall = string.IsNullOrWhiteSpace(lec?.HallName)
+                            ? "غير محدد"
+                            : lec!.HallName;
+
+                        string statusText = isTaken ? "منجزة" : "قادمة";
+                        Color statusColor = isTaken
+                            ? Color.FromArgb("#A3E635")
+                            : Color.FromArgb("#FACC15");
+
+                        return new
+                        {
+                            StartTime = startTime,
+                            EndTime = endTime,
+                            IsTaken = isTaken,
+                            Card = new TodayLectureCardItem
+                            {
+                                GroupSubjectLectureId = matchedLink?.Id ?? 0,
+                                LectureId = lec?.Id ?? 0,
+                                GroupId = gs.GroupId,
+                                SubjectId = gs.SubjectId,
+                                SubjectName = gs.Subject?.Name ?? $"مادة #{gs.SubjectId}",
+                                GroupName = gs.Group?.Name ?? $"مجموعة #{gs.GroupId}",
+                                LectureTime = timeRange,
+                                Location = hall,
+                                StatusText = statusText,
+                                StatusColor = statusColor
+                            }
+                        };
+                    })
+                    .OrderBy(x => x.StartTime)
+                    .ToList();
+
+                int totalToday = todayEntries.Count;
+                int takenToday = todayEntries.Count(x => x.IsTaken);
+                int remainingToday = Math.Max(0, totalToday - takenToday);
+
+                string progressSummary = $"مأخوذ: {takenToday} من {totalToday} • متبقي: {remainingToday}";
+
+                var nextUpcoming = todayEntries
+                    .Where(x => !x.IsTaken && x.StartTime != TimeSpan.Zero && (x.StartTime >= currentTimeOfDay || x.EndTime > currentTimeOfDay))
+                    .OrderBy(x => x.StartTime)
+                    .FirstOrDefault()
+                    ?? todayEntries
+                        .Where(x => !x.IsTaken && x.StartTime != TimeSpan.Zero)
+                        .OrderBy(x => x.StartTime)
+                        .FirstOrDefault();
+
+                string upcomingStartText = nextUpcoming != null
+                    ? $"القادمة من: {nextUpcoming.StartTime:hh\\:mm}"
+                    : remainingToday > 0
+                        ? "القادمة: وقت غير محدد"
+                        : "القادمة: لا توجد محاضرات قادمة";
+
+                var lastScheduled = todayEntries
+                    .Where(x => x.EndTime != TimeSpan.Zero || x.StartTime != TimeSpan.Zero)
+                    .OrderByDescending(x => x.EndTime != TimeSpan.Zero ? x.EndTime : x.StartTime)
+                    .FirstOrDefault();
+
+                string lastEndText = lastScheduled != null
+                    ? $"نهاية آخر محاضرة: {(lastScheduled.EndTime != TimeSpan.Zero ? lastScheduled.EndTime : lastScheduled.StartTime):hh\\:mm}"
+                    : "نهاية آخر محاضرة: --:--";
+
+                var groupIds = groupSubjects.Select(gs => gs.GroupId).Where(id => id > 0).Distinct().ToList();
+                var studentCountsByGroup = await _dbContext.Students
+                    .AsNoTracking()
+                    .Where(s => groupIds.Contains(s.GroupId))
+                    .GroupBy(s => s.GroupId)
+                    .Select(g => new { GroupId = g.Key, Count = g.Count() })
+                    .ToDictionaryAsync(x => x.GroupId, x => x.Count);
+
+                var groupItems = groupSubjects.Select(gs =>
+                {
+                    var gsLinks = teacherLinks.Where(x => x.GroupSubjectId == gs.Id).ToList();
+                    int total = gsLinks.Count;
+                    int taken = gsLinks.Count(x => x.IsTaken);
+                    int rem = gsLinks.Count(x => !x.IsTaken);
+                    studentCountsByGroup.TryGetValue(gs.GroupId, out int studentsCount);
+
+                    var nextLink = gsLinks
+                        .Where(x => !x.IsTaken)
+                        .OrderBy(x => x.LectureNumber)
+                        .ThenBy(x => x.Id)
+                        .FirstOrDefault();
+
+                    string nextSummary = "تم إنهاء جميع المحاضرات";
+                    if (nextLink != null && lecturesById.TryGetValue(nextLink.LectureId, out var nextLec))
+                    {
+                        int num = nextLink.LectureNumber > 0 ? nextLink.LectureNumber : nextLec.LectureNumber;
+                        string hall = string.IsNullOrWhiteSpace(nextLec.HallName) ? "قاعة غير محددة" : nextLec.HallName;
+                        nextSummary = num > 0 ? $"القادمة: محاضرة {num} • {hall}" : $"القادمة: محاضرة مجدولة • {hall}";
                     }
-                }
 
-                string lecturePrefix = upcomingLecture.LectureNumber > 0
-                    ? $"محاضرة {upcomingLecture.LectureNumber}"
-                    : $"محاضرة #{upcomingLecture.Id}";
+                    return new GroupLectureSummaryItem
+                    {
+                        GroupSubjectId = gs.Id,
+                        GroupId = gs.GroupId,
+                        SubjectId = gs.SubjectId,
+                        GroupName = gs.Group?.Name ?? $"مجموعة #{gs.GroupId}",
+                        SubjectName = gs.Subject?.Name ?? $"مادة #{gs.SubjectId}",
+                        Status = gs.Status,
+                        Notes = gs.Notes,
+                        TotalLectures = total,
+                        TakenLectures = taken,
+                        RemainingLectures = rem,
+                        StudentsCount = studentsCount,
+                        NextLectureSummary = nextSummary
+                    };
+                }).ToList();
 
-                string formattedTitle = (!string.IsNullOrWhiteSpace(subjectName) && !string.IsNullOrWhiteSpace(groupName))
-                    ? $"{subjectName} - {groupName}"
-                    : (!string.IsNullOrWhiteSpace(subjectName) ? $"{subjectName} ({lecturePrefix})" : lecturePrefix);
-
-                string hallText = string.IsNullOrWhiteSpace(upcomingLecture.HallName)
-                    ? "غير محدد"
-                    : upcomingLecture.HallName;
-
-                string dayText = ScheduleManagementViewModel.ToArabicDayName(upcomingLecture.DayOfWeek);
-
-                string timeRangeText = upcomingLecture.StartTime != default || upcomingLecture.EndTime != default
-                    ? $"{upcomingLecture.StartTime:HH:mm} - {upcomingLecture.EndTime:HH:mm}"
-                    : upcomingLecture.LectureDate.ToString("yyyy/MM/dd");
-
-                string timeText = $"{dayText} • {timeRangeText}";
+                var alerts = groupItems
+                    .Where(g => g.HasNotes || g.RemainingLectures > 0)
+                    .Take(3)
+                    .Select(g => new AcademicAlertCardItem
+                    {
+                        Id = g.GroupSubjectId.ToString(),
+                        Icon = g.HasNotes ? "📌" : "📚",
+                        Title = $"{g.SubjectName} - {g.GroupName}",
+                        Description = g.HasNotes
+                            ? g.Notes!
+                            : $"متبقي {g.RemainingLectures} محاضرات • {g.NextLectureSummary}",
+                        Route = nameof(GroupsSubjectsOverviewPage)
+                    })
+                    .ToList();
 
                 MainThread.BeginInvokeOnMainThread(() =>
                 {
-                    NextLectureId = upcomingLecture.Id;
-                    NextLectureTitle = formattedTitle;
-                    NextLectureLocation = $"📍 المكان: {hallText}";
-                    NextLectureTime = $"⏰ التوقيت: {timeText}";
+                    DoctorNameText = doctorName;
+                    TodayDateText = formattedDate;
+                    CurrentTimeText = formattedTime;
+                    UpdateSemesterProgress(today);
+                    TodayLecturesCount = totalToday;
+                    TodayTakenCount = takenToday;
+                    CompletedTodayLectures = takenToday;
+                    RemainingTodayLectures = remainingToday;
+                    TodayProgressSummaryText = progressSummary;
+                    UpcomingLecturesStartText = upcomingStartText;
+                    LastLectureEndText = lastEndText;
+                    PendingGradingCount = pendingAssignmentsCount;
+                    AuditLogsCount = totalAuditCount;
+
+                    TodayLectures.Clear();
+                    foreach (var entry in todayEntries)
+                        TodayLectures.Add(entry.Card);
+
+                    AcademicAlerts.Clear();
+                    foreach (var alert in alerts)
+                        AcademicAlerts.Add(alert);
+                    HasAcademicAlerts = AcademicAlerts.Count > 0;
+                    HasUnreadNotifications = AcademicAlerts.Count > 0;
+
+                    LectureGroups.Clear();
+                    foreach (var grp in groupItems)
+                        LectureGroups.Add(grp);
                 });
             }
-            catch (Exception ex)
+            catch
             {
-                var err = ex.InnerException?.Message ?? ex.Message;
                 MainThread.BeginInvokeOnMainThread(() =>
                 {
-                    NextLectureTitle = "تعذر تحميل المحاضرة القادمة";
-                    NextLectureLocation = "📍 المكان: --";
-                    NextLectureTime = $"⏰ {err}";
+                    var now = DateTime.Now;
+                    var ar = new CultureInfo("ar");
+                    TodayDateText = now.ToString("dddd، d MMMM yyyy", ar);
+                    CurrentTimeText = now.ToString("hh:mm tt", ar);
+                    UpdateSemesterProgress(now.Date);
                 });
             }
         }
 
-        #endregion
+        #region Navigation Handlers
 
-        #region Execution Methods & Event Handlers
-
-        private async void OnStartAttendanceExecute()
+        private async Task OnCreateAssignmentAsync()
         {
-            if (NextLectureId.HasValue && NextLectureId.Value > 0)
-            {
-                await Shell.Current.GoToAsync($"{nameof(LectureDetailsPage)}?LectureId={NextLectureId.Value}");
-                return;
-            }
-
-            await Shell.Current.GoToAsync(nameof(AttendancePage));
+            if (Shell.Current == null) return;
+            await Shell.Current.GoToAsync(nameof(UpcomingAssignmentsPage));
         }
 
-        private async void OnManageScheduleExecute()
+        private async Task OnOpenMakeupLecturesAsync()
         {
+            if (Shell.Current == null) return;
+            await Shell.Current.GoToAsync(nameof(TodayLecturesPage));
+        }
+
+        private async Task OnOpenAuditLogsAsync()
+        {
+            if (Shell.Current == null) return;
+            await Shell.Current.GoToAsync(nameof(AuditLogPage));
+        }
+
+        private async Task OnOpenNotificationsAsync()
+        {
+            if (Shell.Current == null) return;
+            await Shell.Current.GoToAsync(nameof(GroupsSubjectsOverviewPage));
+        }
+
+        private async Task OnOpenTodayLecturesAsync()
+        {
+            if (Shell.Current == null) return;
+            await Shell.Current.GoToAsync(nameof(TodayLecturesPage));
+        }
+
+        private async Task OnOpenWeeklyScheduleAsync()
+        {
+            if (Shell.Current == null) return;
             await Shell.Current.GoToAsync(nameof(ScheduleManagementPage));
         }
 
-        private void OnViewAttendanceLogExecute()
+        private async Task OnOpenLectureDetailsAsync(object? parameter)
         {
-            App.Current?.MainPage?.DisplayAlert("سجل التحضير", "تم النقر على سجل التحضير والغياب", "حسناً");
+            if (Shell.Current == null) return;
+
+            if (parameter is TodayLectureCardItem item && item.LectureId > 0)
+            {
+                await Shell.Current.GoToAsync(
+                    $"{nameof(LectureDetailsPage)}?LectureId={item.LectureId}&GroupSubjectLectureId={item.GroupSubjectLectureId}");
+                return;
+            }
+
+            await Shell.Current.GoToAsync(nameof(TodayLecturesPage));
         }
 
-        private void OnContactRepresentativeExecute()
+        private async Task OnOpenAcademicAlertsAsync()
         {
-            App.Current?.MainPage?.DisplayAlert("التواصل", "جاري فتح نافذة التواصل مع المندوب...", "حسناً");
+            if (Shell.Current == null) return;
+            await Shell.Current.GoToAsync(nameof(GroupsSubjectsOverviewPage));
         }
 
-        private void OnSendNotificationExecute()
+        private async Task OnOpenAlertAsync(AcademicAlertCardItem? alert)
         {
-            App.Current?.MainPage?.DisplayAlert("الإشعارات", "فتح نافذة إرسال إشعار عام للطلاب", "حسناً");
+            if (Shell.Current == null) return;
+            var targetRoute = string.IsNullOrWhiteSpace(alert?.Route)
+                ? nameof(GroupsSubjectsOverviewPage)
+                : alert.Route;
+            await Shell.Current.GoToAsync(targetRoute);
         }
 
-        private async void OnOpenAssignmentDetailExecute()
+        private async Task OnOpenGroupsOverviewAsync()
         {
-            await Shell.Current.GoToAsync(nameof(AssignmentDetailManagementPage));
+            if (Shell.Current == null) return;
+            await Shell.Current.GoToAsync(nameof(GroupsSubjectsOverviewPage));
+        }
+
+        private async Task OnOpenGroupLecturesAsync(GroupLectureSummaryItem? item)
+        {
+            if (item == null || Shell.Current == null) return;
+            await Shell.Current.GoToAsync(
+                $"{nameof(SubjectGroupLecturesPage)}?GroupId={item.GroupId}&SubjectId={item.SubjectId}");
         }
 
         #endregion

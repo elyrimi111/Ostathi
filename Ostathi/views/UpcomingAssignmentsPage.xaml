@@ -1,0 +1,207 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:local="clr-namespace:Ostathi"
+             x:Class="Ostathi.UpcomingAssignmentsPage"
+             x:Name="UpcomingAssignmentsRootPage"
+             Title="تكاليف الدكتور"
+             BackgroundColor="{StaticResource DarkBackground}"
+             FlowDirection="RightToLeft">
+
+    <RefreshView Command="{Binding RefreshCommand}"
+                 IsRefreshing="{Binding IsBusy}">
+
+        <ScrollView Padding="12,14,12,24">
+            <VerticalStackLayout Spacing="14">
+
+                <!-- Header: Doctor & Upcoming Assignments Count -->
+                <Grid ColumnDefinitions="*, Auto" ColumnSpacing="10" VerticalOptions="Center">
+                    <VerticalStackLayout Grid.Column="0" Spacing="2" VerticalOptions="Center">
+                        <Label Text="قائمة تكاليف الدكتور"
+                               FontSize="17"
+                               FontAttributes="Bold"
+                               TextColor="{StaticResource TextPrimary}" />
+                        <Label Text="{Binding DoctorSubtitleText}"
+                               FontSize="11"
+                               TextColor="{StaticResource TextSecondary}"
+                               LineBreakMode="TailTruncation" />
+                    </VerticalStackLayout>
+
+                    <Border Grid.Column="1"
+                            BackgroundColor="{StaticResource DarkSurface}"
+                            Stroke="#2A2A2A"
+                            StrokeThickness="1"
+                            StrokeShape="RoundRectangle 12"
+                            Padding="10,6"
+                            VerticalOptions="Center">
+                        <Label Text="{Binding CountText}"
+                               FontSize="11"
+                               FontAttributes="Bold"
+                               TextColor="{StaticResource AccentYellow}" />
+                    </Border>
+                </Grid>
+
+                <!-- Quick Summary Strip -->
+                <Grid ColumnDefinitions="*, *" ColumnSpacing="10">
+                    <Border Grid.Column="0"
+                            BackgroundColor="{StaticResource DarkSurface}"
+                            Stroke="#2A2A2A"
+                            StrokeThickness="1"
+                            StrokeShape="RoundRectangle 14"
+                            Padding="12,9">
+                        <Label Text="{Binding DueTodayCountText}"
+                               FontSize="11"
+                               FontAttributes="Bold"
+                               TextColor="{StaticResource AccentLime}"
+                               LineBreakMode="TailTruncation" />
+                    </Border>
+
+                    <Border Grid.Column="1"
+                            BackgroundColor="{StaticResource DarkSurface}"
+                            Stroke="#2A2A2A"
+                            StrokeThickness="1"
+                            StrokeShape="RoundRectangle 14"
+                            Padding="12,9">
+                        <Label Text="{Binding UpcomingCountText}"
+                               FontSize="11"
+                               FontAttributes="Bold"
+                               TextColor="{StaticResource AccentYellow}"
+                               LineBreakMode="TailTruncation" />
+                    </Border>
+                </Grid>
+
+                <!-- Add New Assignment Card -->
+                <Border BackgroundColor="{StaticResource AccentLime}"
+                        StrokeThickness="0"
+                        StrokeShape="RoundRectangle 16"
+                        Padding="14">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding CreateAssignmentCommand}" />
+                    </Border.GestureRecognizers>
+
+                    <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="12" VerticalOptions="Center">
+                        <Border Grid.Column="0"
+                                BackgroundColor="#263A12"
+                                StrokeThickness="0"
+                                StrokeShape="RoundRectangle 12"
+                                WidthRequest="38"
+                                HeightRequest="38">
+                            <Label Text="➕"
+                                   FontSize="17"
+                                   HorizontalOptions="Center"
+                                   VerticalOptions="Center" />
+                        </Border>
+
+                        <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                            <Label Text="إضافة تكليف جديد"
+                                   FontSize="13"
+                                   FontAttributes="Bold"
+                                   TextColor="#17220B" />
+                            <Label Text="تحديد المادة والمجموعة وموعد التسليم"
+                                   FontSize="10"
+                                   TextColor="#34451D" />
+                        </VerticalStackLayout>
+
+                        <Label Grid.Column="2"
+                               Text="‹"
+                               FontSize="20"
+                               FontAttributes="Bold"
+                               TextColor="#17220B"
+                               VerticalOptions="Center" />
+                    </Grid>
+                </Border>
+
+                <!-- Empty State -->
+                <Border IsVisible="{Binding IsEmpty}"
+                        BackgroundColor="{StaticResource DarkSurface}"
+                        Stroke="#2A2A2A"
+                        StrokeThickness="1"
+                        StrokeShape="RoundRectangle 18"
+                        Padding="22">
+                    <VerticalStackLayout Spacing="8" HorizontalOptions="Center">
+                        <Label Text="📝"
+                               FontSize="28"
+                               HorizontalOptions="Center" />
+                        <Label Text="لا توجد تكاليف قادمة حالياً"
+                               FontSize="14"
+                               FontAttributes="Bold"
+                               TextColor="{StaticResource TextPrimary}"
+                               HorizontalTextAlignment="Center" />
+                        <Label Text="لم يتم تسجيل تكاليف قادمة لمواد ومجموعات الدكتور بعد."
+                               FontSize="11"
+                               TextColor="{StaticResource TextSecondary}"
+                               HorizontalTextAlignment="Center" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Doctor Upcoming Assignments List -->
+                <VerticalStackLayout Spacing="10"
+                                     BindableLayout.ItemsSource="{Binding UpcomingAssignments}">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="local:UpcomingAssignmentCardItem">
+                            <Border BackgroundColor="{StaticResource DarkSurface}"
+                                    Stroke="#2A2A2A"
+                                    StrokeThickness="1"
+                                    StrokeShape="RoundRectangle 16"
+                                    Padding="14">
+
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer
+                                        Command="{Binding BindingContext.OpenAssignmentCommand, Source={x:Reference UpcomingAssignmentsRootPage}}"
+                                        CommandParameter="{Binding .}" />
+                                </Border.GestureRecognizers>
+
+                                <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="12" VerticalOptions="Center">
+                                    <Border Grid.Column="0"
+                                            BackgroundColor="{StaticResource DarkInputBackground}"
+                                            StrokeThickness="0"
+                                            StrokeShape="RoundRectangle 12"
+                                            WidthRequest="42"
+                                            HeightRequest="42">
+                                        <Label Text="📌"
+                                               FontSize="18"
+                                               HorizontalOptions="Center"
+                                               VerticalOptions="Center" />
+                                    </Border>
+
+                                    <VerticalStackLayout Grid.Column="1" Spacing="4" VerticalOptions="Center">
+                                        <Label Text="{Binding Title}"
+                                               FontSize="14"
+                                               FontAttributes="Bold"
+                                               TextColor="{StaticResource TextPrimary}"
+                                               LineBreakMode="TailTruncation" />
+
+                                        <Label Text="{Binding GroupSubjectLabel}"
+                                               FontSize="11"
+                                               TextColor="{StaticResource TextSecondary}"
+                                               LineBreakMode="TailTruncation" />
+
+                                        <HorizontalStackLayout Spacing="10">
+                                            <Label Text="{Binding DueDateText}"
+                                                   FontSize="11"
+                                                   FontAttributes="Bold"
+                                                   TextColor="{StaticResource AccentYellow}" />
+                                            <Label Text="{Binding StatusBadgeText}"
+                                                   FontSize="11"
+                                                   FontAttributes="Bold"
+                                                   TextColor="{Binding StatusColor}" />
+                                        </HorizontalStackLayout>
+                                    </VerticalStackLayout>
+
+                                    <Label Grid.Column="2"
+                                           Text="‹"
+                                           FontSize="22"
+                                           TextColor="{StaticResource TextSecondary}"
+                                           VerticalOptions="Center" />
+                                </Grid>
+
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+
+            </VerticalStackLayout>
+        </ScrollView>
+    </RefreshView>
+
+</ContentPage>

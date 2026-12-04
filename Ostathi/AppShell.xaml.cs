@@ -37,6 +37,7 @@ public partial class AppShell : Shell
 
         // Group Subjects & Roster Management Routes
         Routing.RegisterRoute(nameof(GroupSubjectsPage), typeof(GroupSubjectsPage));
+        Routing.RegisterRoute(nameof(GroupsSubjectsOverviewPage), typeof(GroupsSubjectsOverviewPage));
         Routing.RegisterRoute(nameof(GroupSubjectsManagementView), typeof(GroupSubjectsManagementView));
         Routing.RegisterRoute(nameof(ManageSingleGroupSubjectView), typeof(ManageSingleGroupSubjectView));
         Routing.RegisterRoute(nameof(GroupSubjectStudentsPage), typeof(GroupSubjectStudentsPage));
@@ -61,5 +62,8 @@ public partial class AppShell : Shell
         Routing.RegisterRoute(nameof(AboutPage), typeof(AboutPage));
         Routing.RegisterRoute(nameof(StudentDetailsPage), typeof(StudentDetailsPage));
         Routing.RegisterRoute(nameof(EditStudentGradesPage), typeof(EditStudentGradesPage));
+        Routing.RegisterRoute(nameof(TodayLecturesPage), typeof(TodayLecturesPage));
+        Routing.RegisterRoute(nameof(UpcomingAssignmentsPage), typeof(UpcomingAssignmentsPage));
+        Routing.RegisterRoute(nameof(AuditLogPage), typeof(AuditLogPage));
     }
 }

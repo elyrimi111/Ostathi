@@ -20,11 +20,17 @@ public static class MauiProgram
             });
 
         // --- Register pages and ViewModels for Dependency Injection (DI) ---
+        builder.Services.AddTransient<HomePage>();
+        builder.Services.AddTransient<HomeViewModel>();
+
         builder.Services.AddTransient<SettingsPage>();
         builder.Services.AddTransient<SettingsViewModel>();
 
         builder.Services.AddTransient<ScheduleManagementPage>();
         builder.Services.AddTransient<ScheduleManagementViewModel>();
+
+        builder.Services.AddTransient<TodayLecturesPage>();
+        builder.Services.AddTransient<TodayLecturesViewModel>();
 
         builder.Services.AddTransient<AddUpdateLecturePage>();
         builder.Services.AddTransient<AddUpdateLectureViewModel>();
@@ -118,7 +124,12 @@ public static class MauiProgram
         builder.Services.AddTransient<AddUpdateAssignmentPage>();
         builder.Services.AddTransient<AddUpdateAssignmentViewModel>();
 
-   
+        builder.Services.AddTransient<UpcomingAssignmentsPage>();
+        builder.Services.AddTransient<UpcomingAssignmentsViewModel>();
+
+        builder.Services.AddTransient<AuditLogPage>();
+        builder.Services.AddTransient<AuditLogViewModel>();
+
         // Register Notifications Page and ViewModel
         builder.Services.AddTransient<NotificationsPage>();
         builder.Services.AddTransient<NotificationsViewModel>();
@@ -144,6 +155,9 @@ public static class MauiProgram
 
         builder.Services.AddTransient<AddUpdateMajorViewModel>();
         builder.Services.AddTransient<AddUpdateMajorPage>();
+
+        builder.Services.AddTransient<GroupsSubjectsOverviewViewModel>();
+        builder.Services.AddTransient<GroupsSubjectsOverviewPage>();
 
 #if DEBUG
         builder.Logging.AddDebug();

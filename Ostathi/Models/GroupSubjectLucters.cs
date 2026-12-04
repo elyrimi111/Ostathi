@@ -12,6 +12,9 @@ public class GroupSubjectLucters
     public int LectureId { get; set; }
     public Lecture? Lecture { get; set; }
 
+    public int TeacherId { get; set; }
+    public Teacher? Teacher { get; set; }
+
     public int LectureNumber { get; set; }
 
     public bool IsTaken { get; set; }

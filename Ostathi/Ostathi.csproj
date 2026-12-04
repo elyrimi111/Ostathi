@@ -111,6 +111,10 @@
     <Compile Remove="viewModels/AssignmentDetailsViewModel.cs" />
     <Compile Remove="viewModels/AssignmentDetailManagementViewModel.cs" />
     <MauiXaml Include="views/GroupSubjectStudentGradeCardView.xaml" />
+    <MauiXaml Include="views/GroupsSubjectsOverviewPage.xaml" />
+    <MauiXaml Include="views/TodayLecturesPage.xaml" />
+    <MauiXaml Include="views/UpcomingAssignmentsPage.xaml" />
+    <MauiXaml Include="views/AuditLogPage.xaml" />
   </ItemGroup>
   <ItemGroup>
     <MauiImage Include="Resources\Images\*" />

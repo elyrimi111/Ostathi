@@ -20,7 +20,7 @@ public class LucterService
     // Initialize the lecture service with the database context.
     public LucterService(AppDbContext context)
     {
-        _context = context;
+        _context = context ?? throw new ArgumentNullException(nameof(context));
     }
 
     // Retrieve all lectures ordered by lecture number and start time.
@@ -51,11 +51,34 @@ public class LucterService
             .ToListAsync();
     }
 
+    // Resolve a valid TeacherId for GroupSubjectLucters records.
+    private async Task<int> ResolveTeacherIdAsync(int groupSubjectId)
+    {
+        var existingTeacherId = await _context.GroupSubjectLucters
+            .AsNoTracking()
+            .Where(x => x.GroupSubjectId == groupSubjectId && x.TeacherId > 0)
+            .Select(x => (int?)x.TeacherId)
+            .FirstOrDefaultAsync();
+
+        if (existingTeacherId.HasValue && existingTeacherId.Value > 0)
+            return existingTeacherId.Value;
+
+        return await _context.Teachers
+            .AsNoTracking()
+            .OrderBy(t => t.Id)
+            .Select(t => t.Id)
+            .FirstOrDefaultAsync();
+    }
+
     // Generate default weekly lectures and corresponding GroupSubjectLucters records.
     public async Task GenerateDefaultLecturesAsync(int groupSubjectId, int count = 12)
     {
         if (groupSubjectId <= 0 || count <= 0)
             return;
+
+        int teacherId = await ResolveTeacherIdAsync(groupSubjectId);
+        if (teacherId <= 0)
+            throw new InvalidOperationException("No valid Teacher exists in the database to assign to generated lectures.");
 
         var existingCount = await _context.Lectures
             .CountAsync(l => l.GroupSubjectId == groupSubjectId);
@@ -98,6 +121,7 @@ public class LucterService
                 {
                     GroupSubjectId = groupSubjectId,
                     LectureId = lecture.Id,
+                    TeacherId = teacherId,
                     LectureNumber = lecture.LectureNumber,
                     IsTaken = false
                 });
@@ -233,13 +257,37 @@ public class LucterService
                 link.GroupSubjectId = targetGroupSubjectId;
                 link.IsTaken = isTaken;
                 link.LectureNumber = lectureNum;
+                if (link.TeacherId <= 0)
+                {
+                    int resolvedTeacherId = await ResolveTeacherIdAsync(targetGroupSubjectId);
+                    if (resolvedTeacherId <= 0)
+                    {
+                        return new LectureSaveResult
+                        {
+                            Success = false,
+                            ErrorMessage = "No valid Teacher exists in the database."
+                        };
+                    }
+                    link.TeacherId = resolvedTeacherId;
+                }
             }
             else
             {
+                int resolvedTeacherId = await ResolveTeacherIdAsync(targetGroupSubjectId);
+                if (resolvedTeacherId <= 0)
+                {
+                    return new LectureSaveResult
+                    {
+                        Success = false,
+                        ErrorMessage = "No valid Teacher exists in the database."
+                    };
+                }
+
                 await _context.GroupSubjectLucters.AddAsync(new GroupSubjectLucters
                 {
                     GroupSubjectId = targetGroupSubjectId,
                     LectureId = lecture.Id,
+                    TeacherId = resolvedTeacherId,
                     LectureNumber = lectureNum,
                     IsTaken = isTaken
                 });

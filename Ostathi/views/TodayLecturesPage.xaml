@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:local="clr-namespace:Ostathi"
+             x:Class="Ostathi.TodayLecturesPage"
+             x:Name="TodayRootPage"
+             Title="محاضرات اليوم"
+             BackgroundColor="{StaticResource DarkBackground}"
+             FlowDirection="RightToLeft">
+
+    <RefreshView Command="{Binding RefreshCommand}"
+                 IsRefreshing="{Binding IsBusy}">
+
+        <ScrollView Padding="14,16,14,24">
+            <VerticalStackLayout Spacing="16">
+
+                <!-- Header -->
+                <Grid ColumnDefinitions="*, Auto" ColumnSpacing="10" VerticalOptions="Center">
+                    <VerticalStackLayout Spacing="2">
+                        <Label Text="محاضرات اليوم"
+                               FontSize="18"
+                               FontAttributes="Bold"
+                               TextColor="{StaticResource TextPrimary}" />
+                        <Label Text="{Binding TodayDateText}"
+                               FontSize="11"
+                               TextColor="{StaticResource TextSecondary}" />
+                    </VerticalStackLayout>
+
+                    <Border Grid.Column="1"
+                            BackgroundColor="{StaticResource DarkSurface}"
+                            Stroke="#2A2A2A"
+                            StrokeThickness="1"
+                            StrokeShape="RoundRectangle 12"
+                            Padding="10,6"
+                            VerticalOptions="Center">
+                        <Label Text="{Binding TodayCountText}"
+                               FontSize="11"
+                               FontAttributes="Bold"
+                               TextColor="{StaticResource AccentYellow}" />
+                    </Border>
+                </Grid>
+
+                <!-- Empty State -->
+                <Border IsVisible="{Binding IsEmpty}"
+                        BackgroundColor="{StaticResource DarkSurface}"
+                        Stroke="#2A2A2A"
+                        StrokeThickness="1"
+                        StrokeShape="RoundRectangle 18"
+                        Padding="22">
+                    <VerticalStackLayout Spacing="8" HorizontalOptions="Center">
+                        <Label Text="☀️"
+                               FontSize="28"
+                               HorizontalOptions="Center" />
+                        <Label Text="لا توجد محاضرات مجدولة اليوم"
+                               FontSize="14"
+                               FontAttributes="Bold"
+                               TextColor="{StaticResource TextPrimary}"
+                               HorizontalTextAlignment="Center" />
+                        <Label Text="لا توجد مواد مرتبطة بيوم اليوم في الجدول."
+                               FontSize="11"
+                               TextColor="{StaticResource TextSecondary}"
+                               HorizontalTextAlignment="Center" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Today's GroupSubjects List -->
+                <VerticalStackLayout Spacing="10"
+                                     BindableLayout.ItemsSource="{Binding TodayGroupSubjects}">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="local:GroupSubject">
+                            <Border BackgroundColor="{StaticResource DarkSurface}"
+                                    Stroke="#2A2A2A"
+                                    StrokeThickness="1"
+                                    StrokeShape="RoundRectangle 16"
+                                    Padding="14">
+
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer
+                                        Command="{Binding BindingContext.OpenGroupLecturesCommand, Source={x:Reference TodayRootPage}}"
+                                        CommandParameter="{Binding .}" />
+                                </Border.GestureRecognizers>
+
+                                <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="12" VerticalOptions="Center">
+                                    <Border Grid.Column="0"
+                                            BackgroundColor="{StaticResource DarkBackground}"
+                                            StrokeThickness="0"
+                                            StrokeShape="RoundRectangle 12"
+                                            WidthRequest="42"
+                                            HeightRequest="42">
+                                        <Label Text="📚"
+                                               FontSize="18"
+                                               HorizontalOptions="Center"
+                                               VerticalOptions="Center" />
+                                    </Border>
+
+                                    <VerticalStackLayout Grid.Column="1" Spacing="4" VerticalOptions="Center">
+                                        <Label Text="{Binding Subject.Name, TargetNullValue='مادة'}"
+                                               FontSize="14"
+                                               FontAttributes="Bold"
+                                               TextColor="{StaticResource TextPrimary}"
+                                               LineBreakMode="TailTruncation" />
+
+                                        <Label Text="{Binding Group.Name, TargetNullValue='مجموعة'}"
+                                               FontSize="11"
+                                               TextColor="{StaticResource TextSecondary}"
+                                               LineBreakMode="TailTruncation" />
+
+                                        <HorizontalStackLayout Spacing="10">
+                                            <Label Text="{Binding StartTime, StringFormat='⏰ {0:hh\\:mm}'}"
+                                                   FontSize="11"
+                                                   FontAttributes="Bold"
+                                                   TextColor="{StaticResource AccentLime}" />
+                                            <Label Text="{Binding EndTime, StringFormat='- {0:hh\\:mm}'}"
+                                                   FontSize="11"
+                                                   TextColor="{StaticResource AccentYellow}" />
+                                        </HorizontalStackLayout>
+                                    </VerticalStackLayout>
+
+                                    <Label Grid.Column="2"
+                                           Text="‹"
+                                           FontSize="22"
+                                           TextColor="{StaticResource TextSecondary}"
+                                           VerticalOptions="Center" />
+                                </Grid>
+
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+
+            </VerticalStackLayout>
+        </ScrollView>
+    </RefreshView>
+
+</ContentPage>

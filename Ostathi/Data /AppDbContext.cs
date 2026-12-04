@@ -1,3 +1,4 @@
+using System;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ostathi;
@@ -24,8 +25,7 @@ public class AppDbContext : DbContext
     public DbSet<Assignment> Assignments => Set<Assignment>();
     public DbSet<SubjectGroupStudentGrade> SubjectGroupStudentGrades => Set<SubjectGroupStudentGrade>();
     public DbSet<GroupSubjectLucters> GroupSubjectLucters => Set<GroupSubjectLucters>();
-
-    // DbSet representing notes written by teachers about students.
+    public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
     public DbSet<TeacherStudentNote> TeacherStudentNotes => Set<TeacherStudentNote>();
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)

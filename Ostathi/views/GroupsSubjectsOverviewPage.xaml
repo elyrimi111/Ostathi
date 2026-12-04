@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:local="clr-namespace:Ostathi"
+             x:Class="Ostathi.GroupsSubjectsOverviewPage"
+             x:Name="OverviewRootPage"
+             Title="المجموعات والمواد"
+             BackgroundColor="{StaticResource DarkBackground}"
+             FlowDirection="RightToLeft">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="14" Spacing="10">
+
+            <Grid ColumnDefinitions="*, Auto" VerticalOptions="Center">
+                <Label Text="نظرة عامة على المجموعات وموادها"
+                       FontSize="15"
+                       FontAttributes="Bold"
+                       TextColor="{StaticResource TextPrimary}" />
+                <Button Grid.Column="1"
+                        Text="تحديث"
+                        Command="{Binding RefreshCommand}"
+                        BackgroundColor="{StaticResource DarkSurface}"
+                        TextColor="{StaticResource AccentYellow}"
+                        FontSize="11"
+                        CornerRadius="9"
+                        HeightRequest="30"
+                        Padding="10,0" />
+            </Grid>
+
+            <ActivityIndicator IsRunning="{Binding IsBusy}"
+                               IsVisible="{Binding IsBusy}"
+                               Color="{StaticResource AccentYellow}"
+                               HorizontalOptions="Center" />
+
+            <Label Text="{Binding StatusMessage}"
+                   FontSize="11"
+                   TextColor="{StaticResource TextSecondary}" />
+
+            <VerticalStackLayout BindableLayout.ItemsSource="{Binding Items}" Spacing="8">
+                <BindableLayout.ItemTemplate>
+                    <DataTemplate x:DataType="local:GroupLectureSummaryItem">
+                        <local:GroupSubjectCardView>
+                            <local:GroupSubjectCardView.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding BindingContext.OpenGroupLecturesCommand, Source={x:Reference OverviewRootPage}}"
+                                                      CommandParameter="{Binding .}" />
+                            </local:GroupSubjectCardView.GestureRecognizers>
+                        </local:GroupSubjectCardView>
+                    </DataTemplate>
+                </BindableLayout.ItemTemplate>
+            </VerticalStackLayout>
+
+        </VerticalStackLayout>
+    </ScrollView>
+
+</ContentPage>

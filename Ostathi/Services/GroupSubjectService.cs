@@ -17,6 +17,11 @@ public class GroupSubjectService
         _dbContext = new AppDbContext();
     }
 
+    public GroupSubjectService(AppDbContext dbContext)
+    {
+        _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
+    }
+
     // Retrieve a single GroupSubject record including related Group and Subject.
     public async Task<GroupSubject?> GetByIdAsync(int groupSubjectId)
     {
@@ -156,11 +161,33 @@ public class GroupSubjectService
         }
     }
 
+    private async Task<int> ResolveTeacherIdAsync(int groupSubjectId)
+    {
+        var existingTeacherId = await _dbContext.GroupSubjectLucters
+            .AsNoTracking()
+            .Where(x => x.GroupSubjectId == groupSubjectId && x.TeacherId > 0)
+            .Select(x => (int?)x.TeacherId)
+            .FirstOrDefaultAsync();
+
+        if (existingTeacherId.HasValue && existingTeacherId.Value > 0)
+            return existingTeacherId.Value;
+
+        return await _dbContext.Teachers
+            .AsNoTracking()
+            .OrderBy(t => t.Id)
+            .Select(t => t.Id)
+            .FirstOrDefaultAsync();
+    }
+
     // Create default weekly lectures and link entries for a GroupSubject.
     private async Task CreateDefaultLecturesAsync(int groupSubjectId, int count)
     {
         if (groupSubjectId <= 0 || count <= 0)
             return;
+
+        int teacherId = await ResolveTeacherIdAsync(groupSubjectId);
+        if (teacherId <= 0)
+            throw new InvalidOperationException("No valid Teacher exists in the database to link lectures.");
 
         var existingCount = await _dbContext.Lectures
             .CountAsync(l => l.GroupSubjectId == groupSubjectId);
@@ -204,6 +231,7 @@ public class GroupSubjectService
                 {
                     GroupSubjectId = groupSubjectId,
                     LectureId = lecture.Id,
+                    TeacherId = teacherId,
                     LectureNumber = lecture.LectureNumber,
                     IsTaken = false
                 });

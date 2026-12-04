@@ -1,25 +1,28 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Ostathi.Services;
 
 namespace Ostathi;
 
 public static class DatabaseInitializer
 {
-    // Delete the entire database, recreate it from scratch, and seed initial test data
+    // Delete the existing database completely, recreate it from scratch, and seed initial test data
     public static async Task InitializeAsync(AppDbContext dbContext)
     {
         if (dbContext == null) return;
 
         await dbContext.Database.CloseConnectionAsync();
-
-        // Clear pooled SQLite connections so file handles are released before deletion
         SqliteConnection.ClearAllPools();
 
-        // Drop and recreate the database schema from the current EF Core model
+        // Delete known SQLite database files if present on disk
+        DeleteDatabaseFiles(dbContext);
+
+        // Drop and recreate schema from current EF Core model
         await dbContext.Database.EnsureDeletedAsync();
         await dbContext.Database.EnsureCreatedAsync();
 
@@ -27,6 +30,7 @@ public static class DatabaseInitializer
         await dbContext.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = ON;");
 
         // Seed default test data in dependency order
+        await SeedSystemSettingsAsync(dbContext);
         await SeedTeacherAsync(dbContext);
         await SeedMajorsAsync(dbContext);
         await SeedSubjectsAsync(dbContext);
@@ -37,6 +41,57 @@ public static class DatabaseInitializer
         await SeedAssignmentsAsync(dbContext);
         await SeedGradesAsync(dbContext);
         await SeedTeacherStudentNotesAsync(dbContext);
+    }
+
+    private static void DeleteDatabaseFiles(AppDbContext dbContext)
+    {
+        try
+        {
+            var connectionString = dbContext.Database.GetConnectionString();
+            string? dbPath = null;
+
+            if (!string.IsNullOrWhiteSpace(connectionString))
+            {
+                var builder = new SqliteConnectionStringBuilder(connectionString);
+                if (!string.IsNullOrWhiteSpace(builder.DataSource) && builder.DataSource != ":memory:")
+                {
+                    dbPath = builder.DataSource;
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(dbPath))
+            {
+                dbPath = Path.Combine(FileSystem.AppDataDirectory, "ostathi.db");
+            }
+
+            string[] suffixes = { "", "-wal", "-shm", "-journal" };
+            foreach (var suffix in suffixes)
+            {
+                var target = dbPath + suffix;
+                if (File.Exists(target))
+                {
+                    File.Delete(target);
+                }
+            }
+        }
+        catch
+        {
+            // Ignore file cleanup issues; EnsureDeletedAsync / EnsureCreatedAsync will still run
+        }
+    }
+
+    // Seed default system settings into SystemSettings table
+    private static async Task SeedSystemSettingsAsync(AppDbContext dbContext)
+    {
+        if (await dbContext.SystemSettings.AnyAsync()) return;
+
+        var settingsService = new SystemSettingService(dbContext);
+
+        await settingsService.SetValueAsync("LecturerName", "أ. محمد اليريمي");
+        await settingsService.SetValueAsync("AcademicYear", "2026 - 2027");
+        await settingsService.SetValueAsync("Semester", "الترم الأول");
+        await settingsService.SetValueAsync("Major", "هندسة البرمجيات");
+        await settingsService.SetValueAsync("SpecialEducationEnabled", "true");
     }
 
     // Seed a single default teacher account for testing
@@ -147,183 +202,30 @@ public static class DatabaseInitializer
 
         var sampleStudents = new List<Student>
         {
-            // طلاب المجموعة الأولى
-            new Student
-            {
-                FirstName = "أحمد",
-                SecondName = "محمد",
-                ThirdName = "علي",
-                LastName = "اليريمي",
-                AcademicId = "20241001",
-                AcademicYear = firstGroup.AcademicYear ?? "سنة ثانية",
-                MajorId = firstMajorId,
-                GroupId = firstGroup.Id
-            },
-            new Student
-            {
-                FirstName = "سالم",
-                SecondName = "عبدالله",
-                ThirdName = "حسن",
-                LastName = "المقطري",
-                AcademicId = "20241002",
-                AcademicYear = firstGroup.AcademicYear ?? "سنة ثانية",
-                MajorId = firstMajorId,
-                GroupId = firstGroup.Id
-            },
-            new Student
-            {
-                FirstName = "مريم",
-                SecondName = "خالد",
-                ThirdName = "سعيد",
-                LastName = "العبيدي",
-                AcademicId = "20241003",
-                AcademicYear = firstGroup.AcademicYear ?? "سنة ثانية",
-                MajorId = firstMajorId,
-                GroupId = firstGroup.Id
-            },
-            new Student
-            {
-                FirstName = "زياد",
-                SecondName = "عادل",
-                ThirdName = "منصور",
-                LastName = "الآنسي",
-                AcademicId = "20241004",
-                AcademicYear = firstGroup.AcademicYear ?? "سنة ثانية",
-                MajorId = firstMajorId,
-                GroupId = firstGroup.Id
-            },
-            new Student
-            {
-                FirstName = "رغد",
-                SecondName = "نبيل",
-                ThirdName = "أحمد",
-                LastName = "السنحاني",
-                AcademicId = "20241005",
-                AcademicYear = firstGroup.AcademicYear ?? "سنة ثانية",
-                MajorId = firstMajorId,
-                GroupId = firstGroup.Id
-            },
+            new Student { FirstName = "أحمد", SecondName = "محمد", ThirdName = "علي", LastName = "اليريمي", AcademicId = "20241001", AcademicYear = firstGroup.AcademicYear ?? "سنة ثانية", MajorId = firstMajorId, GroupId = firstGroup.Id },
+            new Student { FirstName = "سالم", SecondName = "عبدالله", ThirdName = "حسن", LastName = "المقطري", AcademicId = "20241002", AcademicYear = firstGroup.AcademicYear ?? "سنة ثانية", MajorId = firstMajorId, GroupId = firstGroup.Id },
+            new Student { FirstName = "مريم", SecondName = "خالد", ThirdName = "سعيد", LastName = "العبيدي", AcademicId = "20241003", AcademicYear = firstGroup.AcademicYear ?? "سنة ثانية", MajorId = firstMajorId, GroupId = firstGroup.Id },
+            new Student { FirstName = "زياد", SecondName = "عادل", ThirdName = "منصور", LastName = "الآنسي", AcademicId = "20241004", AcademicYear = firstGroup.AcademicYear ?? "سنة ثانية", MajorId = firstMajorId, GroupId = firstGroup.Id },
+            new Student { FirstName = "رغد", SecondName = "نبيل", ThirdName = "أحمد", LastName = "السنحاني", AcademicId = "20241005", AcademicYear = firstGroup.AcademicYear ?? "سنة ثانية", MajorId = firstMajorId, GroupId = firstGroup.Id },
 
-            // طلاب المجموعة الثانية
-            new Student
-            {
-                FirstName = "يوسف",
-                SecondName = "إبراهيم",
-                ThirdName = "ناصر",
-                LastName = "الحميري",
-                AcademicId = "20232001",
-                AcademicYear = secondGroup.AcademicYear ?? "سنة أولى",
-                MajorId = secondMajorId,
-                GroupId = secondGroup.Id
-            },
-            new Student
-            {
-                FirstName = "هدى",
-                SecondName = "طارق",
-                ThirdName = "أمين",
-                LastName = "الشرعبي",
-                AcademicId = "20232002",
-                AcademicYear = secondGroup.AcademicYear ?? "سنة أولى",
-                MajorId = secondMajorId,
-                GroupId = secondGroup.Id
-            },
-            new Student
-            {
-                FirstName = "عمر",
-                SecondName = "فؤاد",
-                ThirdName = "صالح",
-                LastName = "الزبيري",
-                AcademicId = "20232003",
-                AcademicYear = secondGroup.AcademicYear ?? "سنة أولى",
-                MajorId = secondMajorId,
-                GroupId = secondGroup.Id
-            },
-            new Student
-            {
-                FirstName = "مراد",
-                SecondName = "حسين",
-                ThirdName = "علي",
-                LastName = "الوصابي",
-                AcademicId = "20232004",
-                AcademicYear = secondGroup.AcademicYear ?? "سنة أولى",
-                MajorId = secondMajorId,
-                GroupId = secondGroup.Id
-            },
-            new Student
-            {
-                FirstName = "سارة",
-                SecondName = "ماجد",
-                ThirdName = "سالم",
-                LastName = "المذحجي",
-                AcademicId = "20232005",
-                AcademicYear = secondGroup.AcademicYear ?? "سنة أولى",
-                MajorId = secondMajorId,
-                GroupId = secondGroup.Id
-            },
+            new Student { FirstName = "يوسف", SecondName = "إبراهيم", ThirdName = "ناصر", LastName = "الحميري", AcademicId = "20232001", AcademicYear = secondGroup.AcademicYear ?? "سنة أولى", MajorId = secondMajorId, GroupId = secondGroup.Id },
+            new Student { FirstName = "هدى", SecondName = "طارق", ThirdName = "أمين", LastName = "الشرعبي", AcademicId = "20232002", AcademicYear = secondGroup.AcademicYear ?? "سنة أولى", MajorId = secondMajorId, GroupId = secondGroup.Id },
+            new Student { FirstName = "عمر", SecondName = "فؤاد", ThirdName = "صالح", LastName = "الزبيري", AcademicId = "20232003", AcademicYear = secondGroup.AcademicYear ?? "سنة أولى", MajorId = secondMajorId, GroupId = secondGroup.Id },
+            new Student { FirstName = "مراد", SecondName = "حسين", ThirdName = "علي", LastName = "الوصابي", AcademicId = "20232004", AcademicYear = secondGroup.AcademicYear ?? "سنة أولى", MajorId = secondMajorId, GroupId = secondGroup.Id },
+            new Student { FirstName = "سارة", SecondName = "ماجد", ThirdName = "سالم", LastName = "المذحجي", AcademicId = "20232005", AcademicYear = secondGroup.AcademicYear ?? "سنة أولى", MajorId = secondMajorId, GroupId = secondGroup.Id },
 
-            // طلاب المجموعة الثالثة
-            new Student
-            {
-                FirstName = "ليان",
-                SecondName = "جمال",
-                ThirdName = "محمود",
-                LastName = "الهاشمي",
-                AcademicId = "20223001",
-                AcademicYear = thirdGroup.AcademicYear ?? "سنة ثالثة",
-                MajorId = thirdMajorId,
-                GroupId = thirdGroup.Id
-            },
-            new Student
-            {
-                FirstName = "بلال",
-                SecondName = "عادل",
-                ThirdName = "حسين",
-                LastName = "الدبعي",
-                AcademicId = "20223002",
-                AcademicYear = thirdGroup.AcademicYear ?? "سنة ثالثة",
-                MajorId = thirdMajorId,
-                GroupId = thirdGroup.Id
-            },
-            new Student
-            {
-                FirstName = "نور",
-                SecondName = "وليد",
-                ThirdName = "كريم",
-                LastName = "المخلافي",
-                AcademicId = "20223003",
-                AcademicYear = thirdGroup.AcademicYear ?? "سنة ثالثة",
-                MajorId = thirdMajorId,
-                GroupId = thirdGroup.Id
-            },
-            new Student
-            {
-                FirstName = "إياد",
-                SecondName = "سمير",
-                ThirdName = "عبدالله",
-                LastName = "الهمداني",
-                AcademicId = "20223004",
-                AcademicYear = thirdGroup.AcademicYear ?? "سنة ثالثة",
-                MajorId = thirdMajorId,
-                GroupId = thirdGroup.Id
-            },
-            new Student
-            {
-                FirstName = "جنى",
-                SecondName = "هاني",
-                ThirdName = "فهد",
-                LastName = "الظاهري",
-                AcademicId = "20223005",
-                AcademicYear = thirdGroup.AcademicYear ?? "سنة ثالثة",
-                MajorId = thirdMajorId,
-                GroupId = thirdGroup.Id
-            }
+            new Student { FirstName = "ليان", SecondName = "جمال", ThirdName = "محمود", LastName = "الهاشمي", AcademicId = "20223001", AcademicYear = thirdGroup.AcademicYear ?? "سنة ثالثة", MajorId = thirdMajorId, GroupId = thirdGroup.Id },
+            new Student { FirstName = "بلال", SecondName = "عادل", ThirdName = "حسين", LastName = "الدبعي", AcademicId = "20223002", AcademicYear = thirdGroup.AcademicYear ?? "سنة ثالثة", MajorId = thirdMajorId, GroupId = thirdGroup.Id },
+            new Student { FirstName = "نور", SecondName = "وليد", ThirdName = "كريم", LastName = "المخلافي", AcademicId = "20223003", AcademicYear = thirdGroup.AcademicYear ?? "سنة ثالثة", MajorId = thirdMajorId, GroupId = thirdGroup.Id },
+            new Student { FirstName = "إياد", SecondName = "سمير", ThirdName = "عبدالله", LastName = "الهمداني", AcademicId = "20223004", AcademicYear = thirdGroup.AcademicYear ?? "سنة ثالثة", MajorId = thirdMajorId, GroupId = thirdGroup.Id },
+            new Student { FirstName = "جنى", SecondName = "هاني", ThirdName = "فهد", LastName = "الظاهري", AcademicId = "20223005", AcademicYear = thirdGroup.AcademicYear ?? "سنة ثالثة", MajorId = thirdMajorId, GroupId = thirdGroup.Id }
         };
 
         await dbContext.Students.AddRangeAsync(sampleStudents);
         await dbContext.SaveChangesAsync();
     }
 
-    // Populate comprehensive group-subject assignments across groups and subjects
+    // Populate comprehensive group-subject assignments across groups and subjects with weekly day and time
     private static async Task SeedGroupSubjectsAsync(AppDbContext dbContext)
     {
         if (await dbContext.GroupSubjects.AnyAsync()) return;
@@ -348,6 +250,9 @@ public static class DatabaseInitializer
             {
                 GroupId = firstGroup.Id,
                 SubjectId = oop.Id,
+                DayOfWeek = WeekDay.Saturday,
+                StartTime = new TimeSpan(8, 30, 0),
+                EndTime = new TimeSpan(10, 0, 0),
                 Status = "Active",
                 Notes = "مقرر أساسي للفصل الدراسي"
             },
@@ -355,6 +260,9 @@ public static class DatabaseInitializer
             {
                 GroupId = firstGroup.Id,
                 SubjectId = db.Id,
+                DayOfWeek = WeekDay.Sunday,
+                StartTime = new TimeSpan(10, 15, 0),
+                EndTime = new TimeSpan(11, 45, 0),
                 Status = "Active",
                 Notes = "يشمل تطبيقات عملية على SQLite"
             },
@@ -362,6 +270,9 @@ public static class DatabaseInitializer
             {
                 GroupId = secondGroup.Id,
                 SubjectId = ds.Id,
+                DayOfWeek = WeekDay.Monday,
+                StartTime = new TimeSpan(9, 0, 0),
+                EndTime = new TimeSpan(10, 30, 0),
                 Status = "Active",
                 Notes = "تركيز على حل المسائل والخوارزميات"
             },
@@ -369,6 +280,9 @@ public static class DatabaseInitializer
             {
                 GroupId = secondGroup.Id,
                 SubjectId = oop.Id,
+                DayOfWeek = WeekDay.Tuesday,
+                StartTime = new TimeSpan(11, 0, 0),
+                EndTime = new TimeSpan(12, 30, 0),
                 Status = "Active",
                 Notes = "تطبيقات متقدمة في البرمجة الكائنية"
             },
@@ -376,6 +290,9 @@ public static class DatabaseInitializer
             {
                 GroupId = thirdGroup.Id,
                 SubjectId = db.Id,
+                DayOfWeek = WeekDay.Wednesday,
+                StartTime = new TimeSpan(8, 30, 0),
+                EndTime = new TimeSpan(10, 0, 0),
                 Status = "Active",
                 Notes = "مراجعة متقدمة لقواعد البيانات"
             },
@@ -383,6 +300,9 @@ public static class DatabaseInitializer
             {
                 GroupId = thirdGroup.Id,
                 SubjectId = appDev.Id,
+                DayOfWeek = WeekDay.Thursday,
+                StartTime = new TimeSpan(10, 0, 0),
+                EndTime = new TimeSpan(11, 30, 0),
                 Status = "Active",
                 Notes = "بناء أنظمة ومشاريع متكاملة"
             }
@@ -397,19 +317,45 @@ public static class DatabaseInitializer
         await dbContext.SaveChangesAsync();
     }
 
-    // Populate sample lectures for seeded group-subject assignments if DbSet exists
+    // Seed default lectures and link them to the default teacher in GroupSubjectLucters
     private static async Task SeedLecturesAsync(AppDbContext dbContext)
     {
+        var teacher = await dbContext.Teachers.AsNoTracking().FirstOrDefaultAsync();
         var groupSubjects = await dbContext.GroupSubjects.AsNoTracking().ToListAsync();
-        if (!groupSubjects.Any()) return;
+        if (teacher == null || !groupSubjects.Any()) return;
 
-        var lecturesProp = dbContext.GetType().GetProperty("Lectures");
-        if (lecturesProp == null) return;
+        var lecturesService = new LucterService(dbContext);
+        bool addedAnyLink = false;
 
-        if (lecturesProp.GetValue(dbContext) is IQueryable<object> existingQuery && existingQuery.Any())
-            return;
+        foreach (var gs in groupSubjects)
+        {
+            await lecturesService.GenerateDefaultLecturesAsync(gs.Id);
 
-        await Task.CompletedTask;
+            var lectures = await lecturesService.GetLecturesByGroupSubjectIdAsync(gs.Id);
+            foreach (var lec in lectures)
+            {
+                bool exists = await dbContext.GroupSubjectLucters
+                    .AnyAsync(x => x.GroupSubjectId == gs.Id && x.LectureId == lec.Id);
+
+                if (!exists)
+                {
+                    await dbContext.GroupSubjectLucters.AddAsync(new GroupSubjectLucters
+                    {
+                        GroupSubjectId = gs.Id,
+                        LectureId = lec.Id,
+                        TeacherId = teacher.Id,
+                        LectureNumber = lec.LectureNumber > 0 ? lec.LectureNumber : 1,
+                        IsTaken = false
+                    });
+                    addedAnyLink = true;
+                }
+            }
+        }
+
+        if (addedAnyLink)
+        {
+            await dbContext.SaveChangesAsync();
+        }
     }
 
     // Populate sample assignments if DbSet exists

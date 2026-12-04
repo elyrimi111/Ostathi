@@ -26,10 +26,13 @@ public class GroupSubjectRowItem
 
 public partial class GroupSubjectsPageViewModel : ObservableObject
 {
-    private readonly AppDbContext _dbContext = new();
-    private readonly GroupSubjectService _groupSubjectService = new();
+    private readonly AppDbContext _dbContext;
+    private readonly GroupSubjectService _groupSubjectService;
 
     private List<GroupSubjectRowItem> _allItems = new();
+
+    [ObservableProperty]
+    private int _groupId;
 
     [ObservableProperty]
     private string _searchQuery = string.Empty;
@@ -53,11 +56,32 @@ public partial class GroupSubjectsPageViewModel : ObservableObject
     public ICommand RefreshCommand { get; }
 
     public GroupSubjectsPageViewModel()
+        : this(new AppDbContext())
     {
+    }
+
+    public GroupSubjectsPageViewModel(AppDbContext dbContext)
+        : this(dbContext, new GroupSubjectService(dbContext))
+    {
+    }
+
+    public GroupSubjectsPageViewModel(AppDbContext dbContext, GroupSubjectService groupSubjectService)
+    {
+        _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
+        _groupSubjectService = groupSubjectService ?? throw new ArgumentNullException(nameof(groupSubjectService));
+
         AddGroupSubjectCommand = new AsyncRelayCommand(OnAddGroupSubjectAsync);
         EditGroupSubjectCommand = new AsyncRelayCommand<GroupSubjectRowItem>(OnEditGroupSubjectAsync);
         DeleteGroupSubjectCommand = new AsyncRelayCommand<GroupSubjectRowItem>(OnDeleteGroupSubjectAsync);
         RefreshCommand = new AsyncRelayCommand(OnRefreshAsync);
+    }
+
+    partial void OnGroupIdChanged(int value)
+    {
+        if (value > 0)
+        {
+            _ = LoadDataAsync();
+        }
     }
 
     partial void OnSearchQueryChanged(string value)
@@ -65,7 +89,7 @@ public partial class GroupSubjectsPageViewModel : ObservableObject
         ApplyFilter();
     }
 
-    // Load all group-subject assignments with related Group and Subject entities
+    // Load group-subject assignments using GroupSubjectService (or all if GroupId is not specified)
     public async Task LoadDataAsync()
     {
         if (IsBusy) return;
@@ -74,10 +98,16 @@ public partial class GroupSubjectsPageViewModel : ObservableObject
         {
             IsBusy = true;
 
-            var list = await _dbContext.GroupSubjects
-                .AsNoTracking()
-                .Include(gs => gs.Group)
-                .Include(gs => gs.Subject)
+            List<GroupSubject> records = GroupId > 0
+                ? await _groupSubjectService.GetSubjectsForGroupAsync(GroupId)
+                : await _dbContext.GroupSubjects
+                    .AsNoTracking()
+                    .Include(gs => gs.Group)
+                    .Include(gs => gs.Subject)
+                    .OrderByDescending(gs => gs.Id)
+                    .ToListAsync();
+
+            _allItems = records
                 .OrderByDescending(gs => gs.Id)
                 .Select(gs => new GroupSubjectRowItem
                 {
@@ -89,9 +119,8 @@ public partial class GroupSubjectsPageViewModel : ObservableObject
                     Status = gs.Status,
                     Notes = gs.Notes
                 })
-                .ToListAsync();
+                .ToList();
 
-            _allItems = list;
             ApplyFilter();
         }
         catch (Exception ex)
@@ -148,7 +177,7 @@ public partial class GroupSubjectsPageViewModel : ObservableObject
     private async Task OnAddGroupSubjectAsync()
     {
         if (Shell.Current == null) return;
-        await Shell.Current.GoToAsync($"{nameof(AddGroupSubjectPage)}?GroupSubjectId=0");
+        await Shell.Current.GoToAsync($"{nameof(AddGroupSubjectPage)}?GroupSubjectId=0&GroupId={GroupId}");
     }
 
     // Open AddGroupSubjectPage in Edit mode with GroupSubjectId
@@ -158,7 +187,7 @@ public partial class GroupSubjectsPageViewModel : ObservableObject
         await Shell.Current.GoToAsync($"{nameof(AddGroupSubjectPage)}?GroupSubjectId={item.Id}");
     }
 
-    // Remove subject assignment from group
+    // Remove subject assignment from group via GroupSubjectService
     private async Task OnDeleteGroupSubjectAsync(GroupSubjectRowItem? item)
     {
         if (item == null || Shell.Current == null) return;

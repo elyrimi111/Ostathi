@@ -24,6 +24,17 @@ public class GroupSubjectConfiguration : IEntityTypeConfiguration<GroupSubject>
         builder.Property(gs => gs.SubjectId)
                .IsRequired();
 
+        // Configure weekly day and time schedule for the group-subject assignment.
+        builder.Property(gs => gs.DayOfWeek)
+               .IsRequired()
+               .HasDefaultValue(WeekDay.Saturday);
+
+        builder.Property(gs => gs.StartTime)
+               .IsRequired();
+
+        builder.Property(gs => gs.EndTime)
+               .IsRequired();
+
         // Configure status and optional notes.
         builder.Property(gs => gs.Status)
                .IsRequired()
@@ -51,6 +62,9 @@ public class GroupSubjectConfiguration : IEntityTypeConfiguration<GroupSubject>
 
         builder.HasIndex(gs => gs.SubjectId)
                .HasDatabaseName("IX_GroupSubjects_SubjectId");
+
+        builder.HasIndex(gs => gs.DayOfWeek)
+               .HasDatabaseName("IX_GroupSubjects_DayOfWeek");
 
         builder.HasIndex(gs => new { gs.GroupId, gs.SubjectId })
                .IsUnique()

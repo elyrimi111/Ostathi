@@ -14,6 +14,7 @@ namespace Ostathi.ViewModels
     public class SubjectGroupLectureDisplayItem : BaseViewModel
     {
         public Lecture Lecture { get; set; } = null!;
+        public int GroupSubjectLectureId { get; set; }
         public int Id => Lecture.Id;
         public int LectureNumber => Lecture.LectureNumber;
         public string HallName => Lecture.HallName;
@@ -154,6 +155,21 @@ namespace Ostathi.ViewModels
             RefreshCommand = new Command(async () => await LoadDataAsync());
         }
 
+        private static string GetDetailedErrorMessage(Exception ex)
+        {
+            var messages = new List<string>();
+            Exception? current = ex;
+            while (current != null)
+            {
+                if (!string.IsNullOrWhiteSpace(current.Message))
+                {
+                    messages.Add(current.Message);
+                }
+                current = current.InnerException;
+            }
+            return string.Join(" -> ", messages.Distinct());
+        }
+
         // يحسب عدد المحاضرات غير المأخوذة ويجعل فقط أول محاضرة غير مأخوذة متاحة للضغط (إضافةً للمأخوذة مسبقاً).
         private void RecalculateLecturesClickableState()
         {
@@ -175,6 +191,36 @@ namespace Ostathi.ViewModels
             {
                 lectureItem.IsLectureClickable = lectureItem.IsTaken || lectureItem == firstUntaken;
             }
+        }
+
+        private async Task<int> ResolveTeacherIdAsync(int groupSubjectId)
+        {
+            var existingLinkTeacherId = await _dbContext.GroupSubjectLucters
+                .AsNoTracking()
+                .Where(x => x.GroupSubjectId == groupSubjectId && x.TeacherId > 0)
+                .Select(x => (int?)x.TeacherId)
+                .FirstOrDefaultAsync();
+
+            if (existingLinkTeacherId.HasValue && existingLinkTeacherId.Value > 0)
+            {
+                return existingLinkTeacherId.Value;
+            }
+
+            var groupSubject = await _dbContext.GroupSubjects
+                .AsNoTracking()
+                .FirstOrDefaultAsync(gs => gs.Id == groupSubjectId);
+
+            var teacherIdProp = groupSubject?.GetType().GetProperty("TeacherId");
+            if (teacherIdProp?.GetValue(groupSubject) is int gsTeacherId && gsTeacherId > 0)
+            {
+                return gsTeacherId;
+            }
+
+            return await _dbContext.Teachers
+                .AsNoTracking()
+                .OrderBy(t => t.Id)
+                .Select(t => t.Id)
+                .FirstOrDefaultAsync();
         }
 
         // Load group/subject info, ensure default lectures exist, and populate the display list.
@@ -238,6 +284,7 @@ namespace Ostathi.ViewModels
                         return new SubjectGroupLectureDisplayItem
                         {
                             Lecture = lecture,
+                            GroupSubjectLectureId = link?.Id ?? 0,
                             ArabicDayName = ScheduleManagementViewModel.ToArabicDayName(lecture.DayOfWeek),
                             IsTaken = link?.IsTaken ?? false
                         };
@@ -258,7 +305,7 @@ namespace Ostathi.ViewModels
             {
                 if (Shell.Current != null)
                 {
-                    await Shell.Current.DisplayAlert("Error", $"Failed to load lectures: {ex.Message}", "OK");
+                    await Shell.Current.DisplayAlert("Error", $"Failed to load lectures: {GetDetailedErrorMessage(ex)}", "OK");
                 }
             }
             finally
@@ -287,13 +334,25 @@ namespace Ostathi.ViewModels
                 }
                 else
                 {
-                    _dbContext.GroupSubjectLucters.Add(new GroupSubjectLucters
+                    int teacherId = await ResolveTeacherIdAsync(_currentGroupSubjectId);
+                    if (teacherId <= 0)
+                    {
+                        if (Shell.Current != null)
+                        {
+                            await Shell.Current.DisplayAlert("تنبيه", "يجب إضافة مدرس أولاً لربط المحاضرة به.", "موافق");
+                        }
+                        return;
+                    }
+
+                    link = new GroupSubjectLucters
                     {
                         GroupSubjectId = _currentGroupSubjectId,
                         LectureId = item.Id,
+                        TeacherId = teacherId,
                         LectureNumber = item.LectureNumber,
                         IsTaken = nextState
-                    });
+                    };
+                    _dbContext.GroupSubjectLucters.Add(link);
                 }
 
                 await _dbContext.SaveChangesAsync();
@@ -301,6 +360,7 @@ namespace Ostathi.ViewModels
 
                 MainThread.BeginInvokeOnMainThread(() =>
                 {
+                    item.GroupSubjectLectureId = link.Id;
                     item.IsTaken = nextState;
                     RecalculateLecturesClickableState();
                 });
@@ -309,15 +369,16 @@ namespace Ostathi.ViewModels
             {
                 if (Shell.Current != null)
                 {
-                    await Shell.Current.DisplayAlert("خطأ", $"تعذر تحديث حالة المحاضرة: {ex.Message}", "موافق");
+                    await Shell.Current.DisplayAlert("خطأ", $"تعذر تحديث حالة المحاضرة: {GetDetailedErrorMessage(ex)}", "موافق");
                 }
             }
         }
 
         private async Task NavigateToEditLectureAsync(SubjectGroupLectureDisplayItem? item)
         {
-            if (item == null) return;
-            await Shell.Current.GoToAsync($"{nameof(LectureDetailsPage)}?LectureId={item.Id}");
+            if (item == null || Shell.Current == null) return;
+            await Shell.Current.GoToAsync(
+                $"{nameof(LectureDetailsPage)}?LectureId={item.Id}&GroupSubjectLectureId={item.GroupSubjectLectureId}");
         }
 
         private async Task DeleteLectureAsync(SubjectGroupLectureDisplayItem? item)
@@ -353,7 +414,7 @@ namespace Ostathi.ViewModels
                 }
                 catch (Exception ex)
                 {
-                    await Shell.Current.DisplayAlert("Error", $"Failed to delete: {ex.Message}", "OK");
+                    await Shell.Current.DisplayAlert("Error", $"Failed to delete: {GetDetailedErrorMessage(ex)}", "OK");
                 }
             }
         }

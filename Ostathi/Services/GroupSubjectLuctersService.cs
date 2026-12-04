@@ -34,6 +34,21 @@ public class GroupSubjectLuctersService
             .ToListAsync();
     }
 
+    // Retrieve all lecture links for a specific TeacherId.
+    public async Task<List<GroupSubjectLucters>> GetByTeacherIdAsync(int teacherId)
+    {
+        if (teacherId <= 0)
+            return new List<GroupSubjectLucters>();
+
+        return await _context.GroupSubjectLucters
+            .AsNoTracking()
+            .Where(x => x.TeacherId == teacherId)
+            .OrderBy(x => x.GroupSubjectId)
+            .ThenBy(x => x.LectureNumber)
+            .ThenBy(x => x.Id)
+            .ToListAsync();
+    }
+
     // Retrieve a link record by its primary key.
     public async Task<GroupSubjectLucters?> GetByIdAsync(int id)
     {
@@ -128,6 +143,9 @@ public class GroupSubjectLuctersService
         if (item.LectureId <= 0)
             throw new ArgumentException("LectureId must be greater than zero.", nameof(item));
 
+        if (item.TeacherId <= 0)
+            throw new ArgumentException("TeacherId must be greater than zero.", nameof(item));
+
         var existingLink = await _context.GroupSubjectLucters
             .FirstOrDefaultAsync(x => x.GroupSubjectId == item.GroupSubjectId && x.LectureId == item.LectureId);
 
@@ -146,13 +164,22 @@ public class GroupSubjectLuctersService
         return item;
     }
 
-    // Create and persist a new link between a GroupSubject and a Lecture.
-    public async Task<GroupSubjectLucters> CreateLinkAsync(int groupSubjectId, int lectureId, bool isTaken = false, int? lectureNumber = null)
+    // Create and persist a new link between a GroupSubject, a Lecture, and a required Teacher.
+    public async Task<GroupSubjectLucters> CreateLinkAsync(
+        int groupSubjectId,
+        int lectureId,
+        int teacherId,
+        bool isTaken = false,
+        int? lectureNumber = null)
     {
+        if (teacherId <= 0)
+            throw new ArgumentException("TeacherId must be greater than zero.", nameof(teacherId));
+
         var item = new GroupSubjectLucters
         {
             GroupSubjectId = groupSubjectId,
             LectureId = lectureId,
+            TeacherId = teacherId,
             LectureNumber = lectureNumber.HasValue && lectureNumber.Value > 0
                 ? lectureNumber.Value
                 : await GetNextLectureNumberAsync(groupSubjectId),
@@ -174,6 +201,9 @@ public class GroupSubjectLuctersService
         if (item.LectureId <= 0)
             throw new ArgumentException("LectureId must be greater than zero.", nameof(item));
 
+        if (item.TeacherId <= 0)
+            throw new ArgumentException("TeacherId must be greater than zero.", nameof(item));
+
         var existing = await GetByIdAsync(item.Id)
             ?? await _context.GroupSubjectLucters
                 .FirstOrDefaultAsync(x => x.GroupSubjectId == item.GroupSubjectId && x.LectureId == item.LectureId);
@@ -182,6 +212,7 @@ public class GroupSubjectLuctersService
         {
             existing.GroupSubjectId = item.GroupSubjectId;
             existing.LectureId = item.LectureId;
+            existing.TeacherId = item.TeacherId;
             existing.LectureNumber = item.LectureNumber > 0
                 ? item.LectureNumber
                 : existing.LectureNumber;
