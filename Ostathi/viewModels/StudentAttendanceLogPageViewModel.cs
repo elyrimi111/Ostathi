@@ -75,7 +75,7 @@ public class StudentAttendanceLogPageViewModel : BaseViewModel
     public ICommand SaveAttendanceCommand { get; }
     public ICommand ClosePageCommand { get; }
 
-    // Commands for direct 1-click status selection
+    // Commands for direct 1-click status selection (allowed only when item.IsTaken is true)
     public ICommand SetStatusPresentCommand { get; }
     public ICommand SetStatusAbsentCommand { get; }
     public ICommand SetStatusExcusedCommand { get; }
@@ -88,30 +88,35 @@ public class StudentAttendanceLogPageViewModel : BaseViewModel
         SaveAttendanceCommand = new Command(async () => await OnSaveExecuted());
         ClosePageCommand = new Command(async () => await Shell.Current.GoToAsync(".."));
 
-        SetStatusPresentCommand = new Command<StudentLectureAttendanceItem>(item =>
-        {
-            if (item != null)
+        SetStatusPresentCommand = new Command<StudentLectureAttendanceItem>(
+            item =>
             {
-                item.Status = AttendanceStatus.Present;
-                item.IsTaken = true;
-            }
-        });
+                if (item != null && item.IsTaken)
+                {
+                    item.Status = AttendanceStatus.Present;
+                }
+            },
+            item => item?.IsTaken == true);
 
-        SetStatusAbsentCommand = new Command<StudentLectureAttendanceItem>(item =>
-        {
-            if (item != null)
+        SetStatusAbsentCommand = new Command<StudentLectureAttendanceItem>(
+            item =>
             {
-                item.Status = AttendanceStatus.Absent;
-            }
-        });
+                if (item != null && item.IsTaken)
+                {
+                    item.Status = AttendanceStatus.Absent;
+                }
+            },
+            item => item?.IsTaken == true);
 
-        SetStatusExcusedCommand = new Command<StudentLectureAttendanceItem>(item =>
-        {
-            if (item != null)
+        SetStatusExcusedCommand = new Command<StudentLectureAttendanceItem>(
+            item =>
             {
-                item.Status = AttendanceStatus.Excused;
-            }
-        });
+                if (item != null && item.IsTaken)
+                {
+                    item.Status = AttendanceStatus.Excused;
+                }
+            },
+            item => item?.IsTaken == true);
     }
 
     private void CheckAndLoad()

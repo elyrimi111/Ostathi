@@ -23,8 +23,8 @@
             <!-- بطاقة المحاضرة الموحدة -->
             <local:LucterCard />
 
-            <Label Text="قائمة المحاضرات المسجلة للمجموعة:" 
-                   FontSize="13" 
+            <Label Text="قائمة المحاضرات المسجلة للمجموعة (التعديل متاح للمحاضرات المأخوذة فقط):" 
+                   FontSize="12" 
                    FontAttributes="Bold" 
                    TextColor="{StaticResource TextSecondary}" />
         </VerticalStackLayout>
@@ -44,9 +44,18 @@
                                                      HallName="{Binding HallName}"
                                                      Day="{Binding Day}"
                                                      Status="{Binding Status}"
+                                                     IsEnabled="{Binding IsTaken}"
                                                      PresentCommand="{Binding BindingContext.SetStatusPresentCommand, Source={x:Reference LogPageRoot}}"
                                                      AbsentCommand="{Binding BindingContext.SetStatusAbsentCommand, Source={x:Reference LogPageRoot}}"
-                                                     ExcusedCommand="{Binding BindingContext.SetStatusExcusedCommand, Source={x:Reference LogPageRoot}}" />
+                                                     ExcusedCommand="{Binding BindingContext.SetStatusExcusedCommand, Source={x:Reference LogPageRoot}}">
+                        <local:AttendanceLectureCardView.Triggers>
+                            <DataTrigger TargetType="local:AttendanceLectureCardView"
+                                         Binding="{Binding IsTaken}"
+                                         Value="False">
+                                <Setter Property="Opacity" Value="0.5" />
+                            </DataTrigger>
+                        </local:AttendanceLectureCardView.Triggers>
+                    </local:AttendanceLectureCardView>
                 </DataTemplate>
             </CollectionView.ItemTemplate>
         </CollectionView>
