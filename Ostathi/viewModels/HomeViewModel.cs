@@ -89,6 +89,27 @@ namespace Ostathi
             set { _semesterText = value; OnPropertyChanged(); }
         }
 
+        private string _termStartDateText = "--/--/----";
+        public string TermStartDateText
+        {
+            get => _termStartDateText;
+            set { _termStartDateText = value; OnPropertyChanged(); }
+        }
+
+        private string _termEndDateText = "--/--/----";
+        public string TermEndDateText
+        {
+            get => _termEndDateText;
+            set { _termEndDateText = value; OnPropertyChanged(); }
+        }
+
+        private string _semesterRangeText = "الفترة: --/--/---- - --/--/----";
+        public string SemesterRangeText
+        {
+            get => _semesterRangeText;
+            set { _semesterRangeText = value; OnPropertyChanged(); }
+        }
+
         private string _specialEducationText = string.Empty;
         public string SpecialEducationText
         {
@@ -290,26 +311,22 @@ namespace Ostathi
             });
         }
 
-        private void UpdateSemesterProgress(DateTime today)
+        private async Task ApplyAcademicTermAsync(DateTime today)
         {
-            DateTime semesterStart = today.Month >= 9
-                ? new DateTime(today.Year, 9, 1)
-                : new DateTime(today.Year, 2, 1);
+            var period = await AcademicTermHelper.GetCurrentPeriodAsync(_dbContext, today);
 
-            DateTime semesterEnd = today.Month >= 9
-                ? new DateTime(today.Year + 1, 1, 15)
-                : new DateTime(today.Year, 6, 15);
+            if (!string.IsNullOrWhiteSpace(period.AcademicYear))
+                AcademicYearText = period.AcademicYear;
 
-            int totalDays = Math.Max(1, (semesterEnd.Date - semesterStart.Date).Days);
-            int elapsedDays = Math.Clamp((today.Date - semesterStart.Date).Days, 0, totalDays);
-            int remainingDays = Math.Max(0, totalDays - elapsedDays);
+            if (!string.IsNullOrWhiteSpace(period.SemesterName))
+                SemesterText = period.SemesterName;
 
-            int elapsedWeeks = elapsedDays / 7;
-            int remainingWeeks = (int)Math.Ceiling(remainingDays / 7.0);
-
-            SemesterElapsedText = $"مضى: {elapsedWeeks} أسبوع ({elapsedDays} يوم)";
-            SemesterRemainingText = $"المتبقي: {remainingWeeks} أسبوع ({remainingDays} يوم)";
-            SemesterProgress = Math.Clamp((double)elapsedDays / totalDays, 0.0, 1.0);
+            TermStartDateText = period.StartDateText;
+            TermEndDateText = period.EndDateText;
+            SemesterRangeText = $"{period.SemesterName} ({period.RangeText})";
+            SemesterElapsedText = period.ElapsedText;
+            SemesterRemainingText = period.RemainingText;
+            SemesterProgress = period.Progress;
         }
 
         private async Task<(int TeacherId, string DoctorName)> ResolveCurrentTeacherAsync()
@@ -465,6 +482,24 @@ namespace Ostathi
             return count;
         }
 
+        private static bool IsCancelledLecture(object lecture)
+        {
+            var type = lecture.GetType();
+            var isCancelledProp = type.GetProperty("IsCancelled", BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
+            if (isCancelledProp?.GetValue(lecture) is bool flag && flag)
+                return true;
+
+            var status = ReadString(type, lecture, "Status", "LectureStatus", "State");
+            if (string.IsNullOrWhiteSpace(status))
+                return false;
+
+            string s = status.Trim();
+            return s.Equals("Cancel", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("Cancelled", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("Canceled", StringComparison.OrdinalIgnoreCase)
+                || s.Contains("ملغ", StringComparison.OrdinalIgnoreCase);
+        }
+
         private static int ReadInt(Type type, object obj, params string[] names)
         {
             foreach (var name in names)
@@ -517,6 +552,8 @@ namespace Ostathi
                 var (teacherId, doctorName) = await ResolveCurrentTeacherAsync();
                 if (teacherId <= 0)
                 {
+                    await ApplyAcademicTermAsync(today);
+
                     MainThread.BeginInvokeOnMainThread(() =>
                     {
                         SyncFromSession();
@@ -524,7 +561,6 @@ namespace Ostathi
                             DoctorNameText = doctorName;
                         TodayDateText = formattedDate;
                         CurrentTimeText = formattedTime;
-                        UpdateSemesterProgress(today);
                         TodayLecturesCount = 0;
                         TodayTakenCount = 0;
                         CompletedTodayLectures = 0;
@@ -533,6 +569,7 @@ namespace Ostathi
                         UpcomingLecturesStartText = "القادمة: لا توجد محاضرات قادمة";
                         LastLectureEndText = "نهاية آخر محاضرة: --:--";
                         PendingGradingCount = 0;
+                        MakeupLecturesCount = 0;
                         AuditLogsCount = 0;
                         HasUnreadNotifications = false;
                         TodayLectures.Clear();
@@ -542,6 +579,8 @@ namespace Ostathi
                     });
                     return;
                 }
+
+                await ApplyAcademicTermAsync(today);
 
                 var allLinks = await _groupSubjectLuctersService.GetAllAsync();
                 var teacherLinks = allLinks
@@ -558,6 +597,8 @@ namespace Ostathi
                     .AsNoTracking()
                     .Where(l => lectureIds.Contains(l.Id))
                     .ToListAsync();
+
+                int cancelledMakeupCount = lectures.Count(IsCancelledLecture);
 
                 var lecturesById = lectures.ToDictionary(l => l.Id, l => l);
 
@@ -742,12 +783,10 @@ namespace Ostathi
 
                 MainThread.BeginInvokeOnMainThread(() =>
                 {
-                    SyncFromSession();
                     if (!string.IsNullOrWhiteSpace(doctorName))
                         DoctorNameText = doctorName;
                     TodayDateText = formattedDate;
                     CurrentTimeText = formattedTime;
-                    UpdateSemesterProgress(today);
                     TodayLecturesCount = totalToday;
                     TodayTakenCount = takenToday;
                     CompletedTodayLectures = takenToday;
@@ -756,6 +795,7 @@ namespace Ostathi
                     UpcomingLecturesStartText = upcomingStartText;
                     LastLectureEndText = lastEndText;
                     PendingGradingCount = pendingAssignmentsCount;
+                    MakeupLecturesCount = cancelledMakeupCount;
                     AuditLogsCount = totalAuditCount;
 
                     TodayLectures.Clear();
@@ -775,14 +815,15 @@ namespace Ostathi
             }
             catch
             {
+                var now = DateTime.Now;
+                await ApplyAcademicTermAsync(now.Date);
+
                 MainThread.BeginInvokeOnMainThread(() =>
                 {
                     SyncFromSession();
-                    var now = DateTime.Now;
                     var ar = new CultureInfo("ar");
                     TodayDateText = now.ToString("dddd، d MMMM yyyy", ar);
                     CurrentTimeText = now.ToString("hh:mm tt", ar);
-                    UpdateSemesterProgress(now.Date);
                 });
             }
         }

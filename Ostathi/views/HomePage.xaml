@@ -115,6 +115,25 @@
                                    FontAttributes="Bold"
                                    TextColor="{StaticResource TextPrimary}"
                                    LineBreakMode="TailTruncation" />
+                            <Label Text="{Binding SemesterRangeText}"
+                                   FontSize="11"
+                                   FontAttributes="Bold"
+                                   TextColor="{StaticResource TextSecondary}"
+                                   LineBreakMode="TailTruncation" />
+                            <Grid ColumnDefinitions="*, *" ColumnSpacing="8">
+                                <Label Grid.Column="0"
+                                       Text="{Binding TermStartDateText, StringFormat='يبدأ: {0}'}"
+                                       FontSize="11"
+                                       FontAttributes="Bold"
+                                       TextColor="{StaticResource AccentYellow}"
+                                       LineBreakMode="TailTruncation" />
+                                <Label Grid.Column="1"
+                                       Text="{Binding TermEndDateText, StringFormat='ينتهي: {0}'}"
+                                       FontSize="11"
+                                       FontAttributes="Bold"
+                                       TextColor="{StaticResource AccentLime}"
+                                       LineBreakMode="TailTruncation" />
+                            </Grid>
                             <Label Text="{Binding SpecialEducationText, StringFormat='التربية الخاصة: {0}'}"
                                    FontSize="12"
                                    FontAttributes="Bold"

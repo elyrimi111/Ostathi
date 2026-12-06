@@ -125,6 +125,7 @@
     <MauiXaml Include="views/AddUpdateGroupSubjectAssignmentPage.xaml" />
     <MauiXaml Include="views/GroupSubjectPickerPage.xaml" />
     <MauiXaml Include="views/MakeupLecturePage.xaml" />
+    <Compile Remove="Helpers.cs" />
   </ItemGroup>
   <ItemGroup>
     <MauiImage Include="Resources\Images\*" />
