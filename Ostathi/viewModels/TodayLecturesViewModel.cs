@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
@@ -7,13 +8,38 @@ using System.Windows.Input;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Controls;
+using Microsoft.Maui.Graphics;
 using Ostathi.Services;
 
 namespace Ostathi;
 
+public class TodayLectureRowItem
+{
+    public int GroupSubjectLectureId { get; set; }
+    public int LectureId { get; set; }
+    public int GroupSubjectId { get; set; }
+    public int GroupId { get; set; }
+    public int SubjectId { get; set; }
+    public int LectureNumber { get; set; }
+    public string SubjectName { get; set; } = string.Empty;
+    public string GroupName { get; set; } = string.Empty;
+    public string HallName { get; set; } = "غير محدد";
+    public string TimeRange { get; set; } = "--:--";
+    public bool IsTaken { get; set; }
+
+    public string StatusText => IsTaken ? "مكتمل" : "لم تُؤخذ";
+    public Color StatusTextColor => IsTaken
+        ? Color.FromArgb("#A3E635")
+        : Color.FromArgb("#FACC15");
+    public Color StatusBadgeBackground => IsTaken
+        ? Color.FromArgb("#1A2E1A")
+        : Color.FromArgb("#2E2814");
+}
+
 public class TodayLecturesViewModel : BindableObject
 {
-    private readonly AppDbContext _dbContext = new();
+    private readonly CurrentSession _session = CurrentSession.Instance;
+    private readonly AppDbContext _dbContext;
 
     private bool _isBusy;
     public bool IsBusy
@@ -71,15 +97,17 @@ public class TodayLecturesViewModel : BindableObject
         }
     }
 
-    public ObservableCollection<GroupSubject> TodayGroupSubjects { get; } = new();
+    public ObservableCollection<TodayLectureRowItem> TodayLectures { get; } = new();
 
     public ICommand RefreshCommand { get; }
-    public ICommand OpenGroupLecturesCommand { get; }
+    public ICommand OpenLectureDetailsCommand { get; }
 
     public TodayLecturesViewModel()
     {
+        _dbContext = _session.DbContext;
+
         RefreshCommand = new Command(async () => await LoadTodayLecturesAsync());
-        OpenGroupLecturesCommand = new Command<GroupSubject>(async (gs) => await OnOpenGroupLecturesAsync(gs));
+        OpenLectureDetailsCommand = new Command<TodayLectureRowItem>(async (item) => await OnOpenLectureDetailsAsync(item));
 
         MessengerService.LectureAdded += OnScheduleUpdated;
         _ = LoadTodayLecturesAsync();
@@ -93,25 +121,6 @@ public class TodayLecturesViewModel : BindableObject
         });
     }
 
-    private async Task<int> ResolveCurrentTeacherIdAsync()
-    {
-        int teacherId = await _dbContext.Teachers
-            .AsNoTracking()
-            .OrderBy(t => t.Id)
-            .Select(t => t.Id)
-            .FirstOrDefaultAsync();
-
-        if (teacherId > 0)
-            return teacherId;
-
-        return await _dbContext.GroupSubjectLucters
-            .AsNoTracking()
-            .Where(x => x.TeacherId > 0)
-            .OrderBy(x => x.Id)
-            .Select(x => x.TeacherId)
-            .FirstOrDefaultAsync();
-    }
-
     public async Task LoadTodayLecturesAsync()
     {
         if (IsBusy) return;
@@ -121,57 +130,162 @@ public class TodayLecturesViewModel : BindableObject
             IsBusy = true;
 
             var now = DateTime.Now;
+            var today = now.Date;
+            var tomorrow = today.AddDays(1);
             var todayWeekDay = ScheduleManagementViewModel.GetCurrentWeekDay(now.DayOfWeek);
             var formattedDate = now.ToString("dddd، d MMMM yyyy", new CultureInfo("ar"));
 
-            int teacherId = await ResolveCurrentTeacherIdAsync();
-            if (teacherId <= 0)
+            await _session.LoadSessionAsync();
+
+            // 1. جلب مجموعات المواد النشطة
+            var allGroupSubjects = await _dbContext.GroupSubjects
+                .AsNoTracking()
+                .Include(gs => gs.Group)
+                .Include(gs => gs.Subject)
+                .Where(gs => gs.Status != "Archived")
+                .ToListAsync();
+
+            // 2. فلترة مجموعات المواد الخاصة بيوم التدريس الحالي
+            var todayGroupSubjects = allGroupSubjects
+                .Where(gs => gs.DayOfWeek == todayWeekDay)
+                .OrderBy(gs => gs.StartTime)
+                .ToList();
+
+            var todayGroupSubjectIds = todayGroupSubjects
+                .Select(gs => gs.Id)
+                .Distinct()
+                .ToList();
+
+            if (todayGroupSubjectIds.Count == 0)
             {
                 MainThread.BeginInvokeOnMainThread(() =>
                 {
                     TodayDateText = formattedDate;
-                    TodayGroupSubjects.Clear();
+                    TodayLectures.Clear();
                     TodayCountText = "0 محاضرات";
                     IsEmpty = true;
                 });
                 return;
             }
 
-            // جلب معرفات مجموعات المواد المرتبطة بالدكتور الحالي فقط
-            var teacherGroupSubjectIds = await _dbContext.GroupSubjectLucters
+            // 3. جلب روابط ومحاضرات مجموعات المواد الخاصة باليوم بمعرف GroupSubjectId
+            var groupSubjectLectures = await _dbContext.GroupSubjectLucters
                 .AsNoTracking()
-                .Where(x => x.TeacherId == teacherId && x.GroupSubjectId > 0)
-                .Select(x => x.GroupSubjectId)
-                .Distinct()
+                .Include(x => x.Lecture)
+                .Where(x => todayGroupSubjectIds.Contains(x.GroupSubjectId))
                 .ToListAsync();
 
-            var items = await _dbContext.GroupSubjects
+            var groupLectures = await _dbContext.Lectures
                 .AsNoTracking()
-                .Include(gs => gs.Group)
-                .Include(gs => gs.Subject)
-                .Where(gs => teacherGroupSubjectIds.Contains(gs.Id)
-                             && gs.Status != "Archived"
-                             && gs.DayOfWeek == todayWeekDay)
+                .Where(l => todayGroupSubjectIds.Contains(l.GroupSubjectId) && !l.IsCancelled)
                 .ToListAsync();
 
-            // تجميع العناصر الفريدة وترتيبها بـ TimeSpan في الذاكرة بعد الجلب من SQLite
-            var uniqueItems = items
-                .GroupBy(gs => gs.Id)
-                .Select(g => g.First())
-                .OrderBy(gs => gs.StartTime)
-                .ToList();
+            var resultItems = new List<TodayLectureRowItem>();
+
+            foreach (var gs in todayGroupSubjects)
+            {
+                var gsLinks = groupSubjectLectures
+                    .Where(x => x.GroupSubjectId == gs.Id)
+                    .ToList();
+
+                var gsLectures = groupLectures
+                    .Where(l => l.GroupSubjectId == gs.Id)
+                    .ToList();
+
+                // محاولة إيجاد السجل المربوط بتاريخ اليوم أولاً ليبقى ثابتاً حتى بعد تحويله إلى مأخوذ
+                var matchingLink = gsLinks
+                    .Where(x =>
+                        (x.LectureDate != default && x.LectureDate.Date == today) ||
+                        (x.Lecture != null && x.Lecture.LectureDate.Date == today))
+                    .OrderBy(x => x.IsTaken ? 1 : 0)
+                    .ThenBy(x => x.LectureNumber > 0 ? x.LectureNumber : x.Lecture?.LectureNumber ?? int.MaxValue)
+                    .ThenBy(x => x.Id)
+                    .FirstOrDefault();
+
+                if (matchingLink == null)
+                {
+                    // إذا لم يكن هناك تاريخ مطابق لليوم، نختار المحاضرة التالية (المأخوذة + 1) أو أول غير مأخوذة
+                    int takenCount = gs.TakenLecturesCount > 0
+                        ? gs.TakenLecturesCount
+                        : gsLinks.Count(x => x.IsTaken);
+
+                    int targetLectureNumber = takenCount + 1;
+
+                    matchingLink = gsLinks
+                        .FirstOrDefault(x =>
+                            (x.LectureNumber > 0 ? x.LectureNumber : x.Lecture?.LectureNumber ?? 0) == targetLectureNumber)
+                        ?? gsLinks
+                            .Where(x => !x.IsTaken)
+                            .OrderBy(x => x.LectureNumber > 0 ? x.LectureNumber : x.Lecture?.LectureNumber ?? int.MaxValue)
+                            .ThenBy(x => x.Id)
+                            .FirstOrDefault()
+                        ?? gsLinks
+                            .OrderBy(x => x.LectureNumber > 0 ? x.LectureNumber : x.Lecture?.LectureNumber ?? int.MaxValue)
+                            .ThenBy(x => x.Id)
+                            .FirstOrDefault();
+                }
+
+                var matchingLecture = matchingLink?.Lecture
+                    ?? gsLectures.FirstOrDefault(l =>
+                        matchingLink != null &&
+                        l.LectureNumber == (matchingLink.LectureNumber > 0 ? matchingLink.LectureNumber : 0))
+                    ?? gsLectures.FirstOrDefault(l => l.LectureDate.Date == today)
+                    ?? gsLectures.OrderBy(l => l.LectureNumber).ThenBy(l => l.Id).FirstOrDefault();
+
+                if (matchingLink == null && matchingLecture == null)
+                    continue;
+
+                TimeSpan startTime = gs.StartTime != default
+                    ? gs.StartTime
+                    : (matchingLecture != null && matchingLecture.StartTime != default
+                        ? matchingLecture.StartTime.ToTimeSpan()
+                        : TimeSpan.Zero);
+
+                TimeSpan endTime = gs.EndTime != default
+                    ? gs.EndTime
+                    : (matchingLecture != null && matchingLecture.EndTime != default
+                        ? matchingLecture.EndTime.ToTimeSpan()
+                        : TimeSpan.Zero);
+
+                string timeRange = (startTime != TimeSpan.Zero || endTime != TimeSpan.Zero)
+                    ? $"{startTime:hh\\:mm} - {endTime:hh\\:mm}"
+                    : "--:--";
+
+                int displayLectureNumber = matchingLink?.LectureNumber > 0
+                    ? matchingLink.LectureNumber
+                    : (matchingLecture?.LectureNumber ?? 1);
+
+                string hall = string.IsNullOrWhiteSpace(matchingLecture?.HallName)
+                    ? "غير محدد"
+                    : matchingLecture!.HallName;
+
+                resultItems.Add(new TodayLectureRowItem
+                {
+                    GroupSubjectLectureId = matchingLink?.Id ?? 0,
+                    LectureId = matchingLecture?.Id ?? matchingLink?.LectureId ?? 0,
+                    GroupSubjectId = gs.Id,
+                    GroupId = gs.GroupId,
+                    SubjectId = gs.SubjectId,
+                    LectureNumber = displayLectureNumber,
+                    SubjectName = gs.Subject?.Name ?? $"مادة #{gs.SubjectId}",
+                    GroupName = gs.Group?.Name ?? $"مجموعة #{gs.GroupId}",
+                    HallName = hall,
+                    TimeRange = timeRange,
+                    IsTaken = matchingLink?.IsTaken ?? false
+                });
+            }
 
             MainThread.BeginInvokeOnMainThread(() =>
             {
                 TodayDateText = formattedDate;
-                TodayGroupSubjects.Clear();
-                foreach (var item in uniqueItems)
+                TodayLectures.Clear();
+                foreach (var item in resultItems)
                 {
-                    TodayGroupSubjects.Add(item);
+                    TodayLectures.Add(item);
                 }
 
-                TodayCountText = $"{TodayGroupSubjects.Count} محاضرات";
-                IsEmpty = TodayGroupSubjects.Count == 0;
+                TodayCountText = $"{TodayLectures.Count} محاضرات";
+                IsEmpty = TodayLectures.Count == 0;
             });
         }
         finally
@@ -180,11 +294,18 @@ public class TodayLecturesViewModel : BindableObject
         }
     }
 
-    private async Task OnOpenGroupLecturesAsync(GroupSubject? groupSubject)
+    private async Task OnOpenLectureDetailsAsync(TodayLectureRowItem? item)
     {
-        if (groupSubject == null || Shell.Current == null) return;
+        if (item == null || Shell.Current == null) return;
+
+        if (item.LectureId > 0)
+        {
+            await Shell.Current.GoToAsync(
+                $"{nameof(LectureDetailsPage)}?LectureId={item.LectureId}&GroupSubjectLectureId={item.GroupSubjectLectureId}");
+            return;
+        }
 
         await Shell.Current.GoToAsync(
-            $"{nameof(SubjectGroupLecturesPage)}?GroupId={groupSubject.GroupId}&SubjectId={groupSubject.SubjectId}");
+            $"{nameof(SubjectGroupLecturesPage)}?GroupId={item.GroupId}&SubjectId={item.SubjectId}");
     }
 }

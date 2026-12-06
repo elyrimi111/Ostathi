@@ -6,13 +6,15 @@ using System.Windows.Input;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Controls;
+using Ostathi.Services;
 using Ostathi.ViewModels;
 
 namespace Ostathi;
 
 public class GroupsSubjectsOverviewViewModel : BaseViewModel
 {
-    private readonly AppDbContext _dbContext = new();
+    private readonly CurrentSession _session = CurrentSession.Instance;
+    private readonly AppDbContext _dbContext;
 
     public ObservableCollection<GroupLectureSummaryItem> Items { get; } = new();
 
@@ -35,12 +37,29 @@ public class GroupsSubjectsOverviewViewModel : BaseViewModel
 
     public GroupsSubjectsOverviewViewModel()
     {
+        _dbContext = _session.DbContext;
+
         RefreshCommand = new Command(async () => await LoadAsync());
         OpenGroupLecturesCommand = new Command<GroupLectureSummaryItem>(async (item) => await NavigateToLecturesAsync(item));
+
+        MessengerService.LectureAdded += OnScheduleChanged;
+    }
+
+    private void OnScheduleChanged()
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            _ = LoadAsync();
+        });
     }
 
     private async Task<int> ResolveCurrentTeacherIdAsync()
     {
+        await _session.LoadSessionAsync();
+
+        if (_session.TeacherId > 0)
+            return _session.TeacherId;
+
         int teacherId = await _dbContext.Teachers
             .AsNoTracking()
             .OrderBy(t => t.Id)
@@ -116,9 +135,10 @@ public class GroupsSubjectsOverviewViewModel : BaseViewModel
                     .Where(x => x.GroupSubjectId == gs.Id)
                     .ToList();
 
-                int total = gsLinks.Count;
-                int taken = gsLinks.Count(x => x.IsTaken);
-                int rem = gsLinks.Count(x => !x.IsTaken);
+                int linkedTaken = gsLinks.Count(x => x.IsTaken);
+                int taken = gs.TakenLecturesCount > 0 ? gs.TakenLecturesCount : linkedTaken;
+                int total = Math.Max(gsLinks.Count, taken);
+                int rem = Math.Max(0, total - taken);
 
                 var nextLink = gsLinks
                     .Where(x => !x.IsTaken)
@@ -189,5 +209,10 @@ public class GroupsSubjectsOverviewViewModel : BaseViewModel
 
         await Shell.Current.GoToAsync(
             $"{nameof(SubjectGroupLecturesPage)}?GroupId={item.GroupId}&SubjectId={item.SubjectId}");
+    }
+
+    public void Cleanup()
+    {
+        MessengerService.LectureAdded -= OnScheduleChanged;
     }
 }

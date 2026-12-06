@@ -5,8 +5,12 @@ using Ostathi.Services;
 
 namespace Ostathi;
 
+/// <summary>
+/// Configures the .NET MAUI application, services, view models, and pages.
+/// </summary>
 public static class MauiProgram
 {
+    // Builds and configures the MauiApp instance
     public static MauiApp CreateMauiApp()
     {
         var builder = MauiApp.CreateBuilder();
@@ -35,6 +39,9 @@ public static class MauiProgram
         builder.Services.AddTransient<AddUpdateLecturePage>();
         builder.Services.AddTransient<AddUpdateLectureViewModel>();
 
+        builder.Services.AddTransient<MakeupLecturePage>();
+        builder.Services.AddTransient<MakeupLectureViewModel>();
+
         builder.Services.AddTransient<LecturesPage>();
         builder.Services.AddTransient<LecturesViewModel>();
 
@@ -47,6 +54,8 @@ public static class MauiProgram
         builder.Services.AddTransient<SubjectService>();
         builder.Services.AddTransient<LucterService>();
         builder.Services.AddTransient<ExportService>();
+        builder.Services.AddTransient<StudentsGroupAssignmentService>();
+        builder.Services.AddTransient<GroupSubjectAssignmentService>();
 
         builder.Services.AddTransient<AddaUpdateStudentsViewModel>();
         builder.Services.AddTransient<AddUpdateStudent>();
@@ -118,14 +127,25 @@ public static class MauiProgram
         builder.Services.AddTransient<LectureDetailsPage>();
         builder.Services.AddTransient<LectureDetailsViewModel>();
 
-        builder.Services.AddTransient<SubjectGroupAssignmentsPage>();
-        builder.Services.AddTransient<SubjectGroupAssignmentsViewModel>();
-
         builder.Services.AddTransient<AddUpdateAssignmentPage>();
         builder.Services.AddTransient<AddUpdateAssignmentViewModel>();
 
         builder.Services.AddTransient<UpcomingAssignmentsPage>();
         builder.Services.AddTransient<UpcomingAssignmentsViewModel>();
+
+        // Register Students Group Assignments ViewModel and Page
+        builder.Services.AddTransient<StudentsGroupAssignmentsViewModel>();
+        builder.Services.AddTransient<StudentsGroupAssignmentsPage>();
+
+        // Register GroupSubject Assignments Service, ViewModel, and Pages
+        builder.Services.AddTransient<GroupSubjectAssignmentsViewModel>();
+        builder.Services.AddTransient<GroupSubjectAssignmentsPage>();
+        builder.Services.AddTransient<AddUpdateGroupSubjectAssignmentViewModel>();
+        builder.Services.AddTransient<AddUpdateGroupSubjectAssignmentPage>();
+
+        // Register Reusable GroupSubject Picker
+        builder.Services.AddTransient<GroupSubjectPickerViewModel>();
+        builder.Services.AddTransient<GroupSubjectPickerPage>();
 
         builder.Services.AddTransient<AuditLogPage>();
         builder.Services.AddTransient<AuditLogViewModel>();

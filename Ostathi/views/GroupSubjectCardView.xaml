@@ -19,8 +19,8 @@
                 <Label Text="📁" FontSize="16" HorizontalOptions="Center" VerticalOptions="Center" />
             </Border>
 
-            <!-- Group and subject details -->
-            <VerticalStackLayout Grid.Column="1" Spacing="3" VerticalOptions="Center">
+            <!-- Group, subject, and 12-lecture progress details -->
+            <VerticalStackLayout Grid.Column="1" Spacing="5" VerticalOptions="Center">
                 <Label Text="{Binding GroupName}"
                        Style="{StaticResource CardTitleStyle}"
                        FontSize="14"
@@ -33,10 +33,25 @@
                        TextColor="{StaticResource AccentYellow}"
                        LineBreakMode="TailTruncation" />
 
-                <Label Text="{Binding NextLectureSummary}"
-                       FontSize="10"
-                       TextColor="{StaticResource TextSecondary}"
-                       LineBreakMode="TailTruncation" />
+                <Grid ColumnDefinitions="*, Auto" ColumnSpacing="8" VerticalOptions="Center">
+                    <Label Grid.Column="0"
+                           Text="إنجاز المحاضرات"
+                           FontSize="10"
+                           TextColor="{StaticResource TextSecondary}"
+                           VerticalOptions="Center" />
+
+                    <Label Grid.Column="1"
+                           Text="{Binding LecturesProgressText}"
+                           FontSize="10"
+                           FontAttributes="Bold"
+                           TextColor="{StaticResource AccentLime}"
+                           VerticalOptions="Center" />
+                </Grid>
+
+                <ProgressBar Progress="{Binding TakenProgress}"
+                             ProgressColor="{StaticResource AccentLime}"
+                             BackgroundColor="{StaticResource DarkInputBackground}"
+                             HeightRequest="6" />
             </VerticalStackLayout>
 
         </Grid>

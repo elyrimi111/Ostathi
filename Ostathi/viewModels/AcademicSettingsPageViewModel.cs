@@ -13,14 +13,23 @@ namespace Ostathi;
 
 public class AcademicSettingsPageViewModel : BaseViewModel
 {
-    private readonly AppDbContext _dbContext = new();
+    private readonly CurrentSession _session = CurrentSession.Instance;
+    private readonly AppDbContext _dbContext;
     private readonly SystemSettingService _systemSettingService;
 
     private string _lecturerName = string.Empty;
     public string LecturerName
     {
         get => _lecturerName;
-        set { _lecturerName = value; OnPropertyChanged(); }
+        set
+        {
+            if (_lecturerName != value)
+            {
+                _lecturerName = value;
+                OnPropertyChanged();
+                _session.LecturerName = value;
+            }
+        }
     }
 
     private string _selectedAcademicYear = string.Empty;
@@ -54,7 +63,8 @@ public class AcademicSettingsPageViewModel : BaseViewModel
 
     public AcademicSettingsPageViewModel()
     {
-        _systemSettingService = new SystemSettingService(_dbContext);
+        _dbContext = _session.DbContext;
+        _systemSettingService = _session.SystemSettings;
 
         AcademicYears = new ObservableCollection<string>();
         Semesters = new ObservableCollection<string>();
@@ -69,9 +79,18 @@ public class AcademicSettingsPageViewModel : BaseViewModel
 
     private void LoadFromPreferences()
     {
-        LecturerName = Preferences.Get("LecturerName", string.Empty);
-        SelectedAcademicYear = Preferences.Get("AcademicYear", string.Empty);
-        SelectedSemester = Preferences.Get("Semester", string.Empty);
+        LecturerName = !string.IsNullOrWhiteSpace(_session.LecturerName)
+            ? _session.LecturerName
+            : Preferences.Get("LecturerName", string.Empty);
+
+        SelectedAcademicYear = !string.IsNullOrWhiteSpace(_session.AcademicYear)
+            ? _session.AcademicYear
+            : Preferences.Get("AcademicYear", string.Empty);
+
+        SelectedSemester = !string.IsNullOrWhiteSpace(_session.Semester)
+            ? _session.Semester
+            : Preferences.Get("Semester", string.Empty);
+
         SelectedMajor = Preferences.Get("Major", string.Empty);
     }
 
@@ -79,6 +98,8 @@ public class AcademicSettingsPageViewModel : BaseViewModel
     {
         try
         {
+            await _session.LoadSessionAsync();
+
             // 1. جلب التخصصات من جدول Majors في قاعدة البيانات
             var dbMajors = await _dbContext.Majors
                 .AsNoTracking()
@@ -92,17 +113,23 @@ public class AcademicSettingsPageViewModel : BaseViewModel
             var yearsRaw = await _systemSettingService.GetValueAsync("AcademicYears", string.Empty);
             var semestersRaw = await _systemSettingService.GetValueAsync("Semesters", string.Empty);
 
-            var lecturer = await _systemSettingService.GetValueAsync(
-                "LecturerName",
-                Preferences.Get("LecturerName", string.Empty)) ?? string.Empty;
+            var lecturer = !string.IsNullOrWhiteSpace(_session.LecturerName)
+                ? _session.LecturerName
+                : (await _systemSettingService.GetValueAsync(
+                    "LecturerName",
+                    Preferences.Get("LecturerName", string.Empty)) ?? string.Empty);
 
-            var year = await _systemSettingService.GetValueAsync(
-                "AcademicYear",
-                Preferences.Get("AcademicYear", string.Empty)) ?? string.Empty;
+            var year = !string.IsNullOrWhiteSpace(_session.AcademicYear)
+                ? _session.AcademicYear
+                : (await _systemSettingService.GetValueAsync(
+                    "AcademicYear",
+                    Preferences.Get("AcademicYear", string.Empty)) ?? string.Empty);
 
-            var semester = await _systemSettingService.GetValueAsync(
-                "Semester",
-                Preferences.Get("Semester", string.Empty)) ?? string.Empty;
+            var semester = !string.IsNullOrWhiteSpace(_session.Semester)
+                ? _session.Semester
+                : (await _systemSettingService.GetValueAsync(
+                    "Semester",
+                    Preferences.Get("Semester", string.Empty)) ?? string.Empty);
 
             var major = await _systemSettingService.GetValueAsync(
                 "Major",
@@ -180,16 +207,10 @@ public class AcademicSettingsPageViewModel : BaseViewModel
             var cleanSemester = SelectedSemester ?? string.Empty;
             var cleanMajor = SelectedMajor ?? string.Empty;
 
-            // Save to database via SystemSettingService
-            await _systemSettingService.SetValueAsync("LecturerName", cleanLecturerName);
-            await _systemSettingService.SetValueAsync("AcademicYear", cleanYear);
-            await _systemSettingService.SetValueAsync("Semester", cleanSemester);
-            await _systemSettingService.SetValueAsync("Major", cleanMajor);
+            // تحديث الجلسة الحالية وقاعدة البيانات و Preferences
+            await _session.UpdateAcademicSessionAsync(cleanLecturerName, cleanYear, cleanSemester);
 
-            // Mirror locally in Preferences
-            Preferences.Set("LecturerName", cleanLecturerName);
-            Preferences.Set("AcademicYear", cleanYear);
-            Preferences.Set("Semester", cleanSemester);
+            await _systemSettingService.SetValueAsync("Major", cleanMajor);
             Preferences.Set("Major", cleanMajor);
 
             LecturerName = cleanLecturerName;

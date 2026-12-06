@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:local="clr-namespace:Ostathi"
+             x:Class="Ostathi.AddUpdateGroupSubjectAssignmentPage"
+             x:DataType="local:AddUpdateGroupSubjectAssignmentViewModel"
+             Title="{Binding PageTitle}"
+             FlowDirection="RightToLeft"
+             BackgroundColor="{StaticResource DarkBackground}">
+
+    <Grid RowDefinitions="Auto, *" Padding="20">
+
+        <!-- 1. Page Header -->
+        <Border Grid.Row="0"
+                BackgroundColor="{StaticResource DarkSurface}"
+                StrokeThickness="0"
+                Padding="16,14"
+                StrokeShape="RoundRectangle 0,0,20,20"
+                Margin="0,0,0,14">
+
+            <Grid ColumnDefinitions="*, Auto" ColumnSpacing="10" VerticalOptions="Center">
+                <VerticalStackLayout Grid.Column="0" Spacing="2">
+                    <Label Text="{Binding PageTitle}"
+                           FontSize="17"
+                           FontAttributes="Bold"
+                           TextColor="{StaticResource TextPrimary}" />
+                    <Label Text="{Binding SelectedGroupSubjectLabel}"
+                           FontSize="11"
+                           TextColor="{StaticResource AccentLime}"
+                           LineBreakMode="TailTruncation" />
+                </VerticalStackLayout>
+
+                <Button Grid.Column="1"
+                        Text="إغلاق"
+                        Command="{Binding ClosePageCommand}"
+                        BackgroundColor="{StaticResource DarkBackground}"
+                        TextColor="{StaticResource TextSecondary}"
+                        FontSize="12"
+                        CornerRadius="12"
+                        HeightRequest="36"
+                        Padding="12,0"
+                        VerticalOptions="Center" />
+            </Grid>
+        </Border>
+
+        <!-- 2. Form Card -->
+        <ScrollView Grid.Row="1">
+            <Border BackgroundColor="{StaticResource DarkSurface}"
+                    StrokeThickness="0"
+                    StrokeShape="RoundRectangle 14"
+                    Padding="16">
+
+                <VerticalStackLayout Spacing="12">
+
+                    <!-- مجموعة المادة ثابتة ومُسندة تلقائياً -->
+                    <Border BackgroundColor="{StaticResource DarkBackground}"
+                            Stroke="#2A2A2A"
+                            StrokeThickness="1"
+                            StrokeShape="RoundRectangle 12"
+                            Padding="12,10">
+                        <VerticalStackLayout Spacing="3">
+                            <Label Text="مجموعة المادة (ثابتة - مُسندة تلقائياً)"
+                                   FontSize="11"
+                                   FontAttributes="Bold"
+                                   TextColor="{StaticResource TextSecondary}" />
+                            <Label Text="{Binding SelectedGroupSubjectLabel}"
+                                   FontSize="13"
+                                   FontAttributes="Bold"
+                                   TextColor="{StaticResource AccentYellow}" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- تاريخ الإنشاء: تلقائي وغير قابل للتعديل -->
+                    <Border BackgroundColor="{StaticResource DarkBackground}"
+                            Stroke="#2A2A2A"
+                            StrokeThickness="1"
+                            StrokeShape="RoundRectangle 12"
+                            Padding="12,10">
+                        <VerticalStackLayout Spacing="3">
+                            <Label Text="تاريخ الإنشاء (تلقائي - غير قابل للتعديل)"
+                                   FontSize="11"
+                                   FontAttributes="Bold"
+                                   TextColor="{StaticResource TextSecondary}" />
+                            <Label Text="{Binding AssignedDate, StringFormat='{0:yyyy/MM/dd}'}"
+                                   FontSize="13"
+                                   FontAttributes="Bold"
+                                   TextColor="{StaticResource TextPrimary}" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- تاريخ التسليم: يجب أن يكون بعد تاريخ الإنشاء بيوم على الأقل -->
+                    <VerticalStackLayout Spacing="4">
+                        <Label Text="تاريخ التسليم (بعد تاريخ الإنشاء بيوم على الأقل)"
+                               FontSize="13"
+                               FontAttributes="Bold"
+                               TextColor="{StaticResource TextPrimary}" />
+                        <DatePicker Date="{Binding DueDate}"
+                                    MinimumDate="{Binding MinDueDate}"
+                                    TextColor="{StaticResource TextPrimary}"
+                                    BackgroundColor="{StaticResource DarkBackground}" />
+                    </VerticalStackLayout>
+
+                    <!-- عنوان / ملاحظات التكليف -->
+                    <VerticalStackLayout Spacing="4">
+                        <Label Text="عنوان / ملاحظات التكليف"
+                               FontSize="13"
+                               FontAttributes="Bold"
+                               TextColor="{StaticResource TextPrimary}" />
+                        <Editor Text="{Binding Notes}"
+                                Placeholder="اكتب وصف أو ملاحظات التكليف..."
+                                PlaceholderColor="{StaticResource TextSecondary}"
+                                TextColor="{StaticResource TextPrimary}"
+                                BackgroundColor="{StaticResource DarkBackground}"
+                                HeightRequest="80" />
+                    </VerticalStackLayout>
+
+                    <ActivityIndicator IsRunning="{Binding IsBusy}"
+                                       IsVisible="{Binding IsBusy}"
+                                       Color="{StaticResource AccentYellow}"
+                                       HorizontalOptions="Center" />
+
+                    <Grid ColumnDefinitions="*, 10, *" ColumnSpacing="0" Margin="0,8,0,0">
+                        <Button Grid.Column="0"
+                                Text="{Binding SaveButtonText}"
+                                Command="{Binding SaveCommand}"
+                                IsEnabled="{Binding IsNotBusy}"
+                                BackgroundColor="{StaticResource AccentYellow}"
+                                TextColor="{StaticResource DarkBackground}"
+                                FontAttributes="Bold"
+                                CornerRadius="12"
+                                HeightRequest="42" />
+
+                        <Button Grid.Column="2"
+                                Text="إلغاء"
+                                Command="{Binding ClosePageCommand}"
+                                IsEnabled="{Binding IsNotBusy}"
+                                BackgroundColor="{StaticResource DarkBackground}"
+                                TextColor="{StaticResource TextPrimary}"
+                                FontAttributes="Bold"
+                                CornerRadius="12"
+                                HeightRequest="42" />
+                    </Grid>
+
+                </VerticalStackLayout>
+            </Border>
+        </ScrollView>
+
+    </Grid>
+
+</ContentPage>

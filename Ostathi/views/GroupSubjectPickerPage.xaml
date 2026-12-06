@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:local="clr-namespace:Ostathi"
+             x:Class="Ostathi.GroupSubjectPickerPage"
+             x:Name="GroupSubjectPickerRootPage"
+             x:DataType="local:GroupSubjectPickerViewModel"
+             Title="اختيار مجموعة المادة"
+             FlowDirection="RightToLeft"
+             BackgroundColor="{StaticResource DarkBackground}">
+
+    <RefreshView Command="{Binding RefreshCommand}"
+                 IsRefreshing="{Binding IsBusy}">
+
+        <ScrollView Padding="16,14,16,24">
+            <VerticalStackLayout Spacing="12">
+
+                <!-- Header -->
+                <Border BackgroundColor="{StaticResource DarkSurface}"
+                        Stroke="#2A2A2A"
+                        StrokeThickness="1"
+                        StrokeShape="RoundRectangle 16"
+                        Padding="14,12">
+
+                    <Grid ColumnDefinitions="*, Auto" ColumnSpacing="10" VerticalOptions="Center">
+                        <VerticalStackLayout Grid.Column="0" Spacing="2">
+                            <Label Text="اختيار مجموعة المادة"
+                                   FontSize="17"
+                                   FontAttributes="Bold"
+                                   TextColor="{StaticResource TextPrimary}" />
+                            <Label Text="{Binding HeaderSubtitle}"
+                                   FontSize="11"
+                                   TextColor="{StaticResource AccentLime}"
+                                   LineBreakMode="TailTruncation" />
+                        </VerticalStackLayout>
+
+                        <Button Grid.Column="1"
+                                Text="إغلاق"
+                                Command="{Binding CloseCommand}"
+                                BackgroundColor="{StaticResource DarkBackground}"
+                                TextColor="{StaticResource TextSecondary}"
+                                FontSize="12"
+                                CornerRadius="12"
+                                HeightRequest="36"
+                                Padding="12,0"
+                                VerticalOptions="Center" />
+                    </Grid>
+                </Border>
+
+                <!-- Search & Count -->
+                <Grid ColumnDefinitions="*, Auto" ColumnSpacing="10" VerticalOptions="Center">
+                    <Entry Grid.Column="0"
+                           Text="{Binding SearchText}"
+                           Placeholder="ابحث بالمادة أو المجموعة أو المدرس..."
+                           PlaceholderColor="{StaticResource TextSecondary}"
+                           TextColor="{StaticResource TextPrimary}"
+                           BackgroundColor="{StaticResource DarkSurface}" />
+
+                    <Border Grid.Column="1"
+                            BackgroundColor="{StaticResource DarkSurface}"
+                            Stroke="#2A2A2A"
+                            StrokeThickness="1"
+                            StrokeShape="RoundRectangle 12"
+                            Padding="10,6"
+                            VerticalOptions="Center">
+                        <Label Text="{Binding CountText}"
+                               FontSize="11"
+                               FontAttributes="Bold"
+                               TextColor="{StaticResource AccentYellow}" />
+                    </Border>
+                </Grid>
+
+                <!-- Empty State -->
+                <Border IsVisible="{Binding IsEmpty}"
+                        BackgroundColor="{StaticResource DarkSurface}"
+                        Stroke="#2A2A2A"
+                        StrokeThickness="1"
+                        StrokeShape="RoundRectangle 16"
+                        Padding="20">
+                    <Label Text="لا توجد مجموعات مواد مطابقة حالياً."
+                           FontSize="13"
+                           TextColor="{StaticResource TextSecondary}"
+                           HorizontalTextAlignment="Center" />
+                </Border>
+
+                <!-- GroupSubjects List -->
+                <VerticalStackLayout Spacing="10"
+                                     BindableLayout.ItemsSource="{Binding GroupSubjects}">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="local:GroupSubjectSelectionCardItem">
+                            <Border BackgroundColor="{StaticResource DarkSurface}"
+                                    Stroke="#2A2A2A"
+                                    StrokeThickness="1"
+                                    StrokeShape="RoundRectangle 16"
+                                    Padding="14">
+
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer
+                                        Command="{Binding Source={x:Reference GroupSubjectPickerRootPage}, Path=BindingContext.SelectGroupSubjectCommand}"
+                                        CommandParameter="{Binding .}" />
+                                </Border.GestureRecognizers>
+
+                                <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="12" VerticalOptions="Center">
+                                    <Border Grid.Column="0"
+                                            BackgroundColor="{StaticResource DarkBackground}"
+                                            StrokeThickness="0"
+                                            StrokeShape="RoundRectangle 12"
+                                            WidthRequest="42"
+                                            HeightRequest="42">
+                                        <Label Text="📚"
+                                               FontSize="18"
+                                               HorizontalOptions="Center"
+                                               VerticalOptions="Center" />
+                                    </Border>
+
+                                    <VerticalStackLayout Grid.Column="1" Spacing="3" VerticalOptions="Center">
+                                        <Label Text="{Binding SubjectName}"
+                                               FontSize="14"
+                                               FontAttributes="Bold"
+                                               TextColor="{StaticResource TextPrimary}"
+                                               LineBreakMode="TailTruncation" />
+                                        <Label Text="{Binding GroupName}"
+                                               FontSize="12"
+                                               FontAttributes="Bold"
+                                               TextColor="{StaticResource AccentYellow}"
+                                               LineBreakMode="TailTruncation" />
+                                        <Label Text="{Binding ScheduleText}"
+                                               FontSize="11"
+                                               TextColor="{StaticResource TextSecondary}"
+                                               LineBreakMode="TailTruncation" />
+                                    </VerticalStackLayout>
+
+                                    <Label Grid.Column="2"
+                                           Text="‹"
+                                           FontSize="22"
+                                           TextColor="{StaticResource TextSecondary}"
+                                           VerticalOptions="Center" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+
+            </VerticalStackLayout>
+        </ScrollView>
+    </RefreshView>
+</ContentPage>

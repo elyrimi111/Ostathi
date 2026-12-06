@@ -18,12 +18,21 @@ public class GroupSubject
     // Navigation property for the related Subject
     public Subject? Subject { get; set; }
 
-    // يوم المادة في الأسبوع
+    // Foreign key referencing the Teacher entity
+    public int? TeacherId { get; set; }
+
+    // Navigation property for the related Teacher
+    public Teacher? Teacher { get; set; }
+
+    // Scheduled day of the week for this subject
     public WeekDay DayOfWeek { get; set; } = WeekDay.Saturday;
 
-    // توقيت بداية ونهاية المادة في هذا اليوم
+    // Start and end time for this subject on the scheduled day
     public TimeSpan StartTime { get; set; }
     public TimeSpan EndTime { get; set; }
+
+    // Total number of lectures already taken for this group-subject
+    public int TakenLecturesCount { get; set; }
 
     // Current status of the subject assignment within the group (e.g., Active, Completed, Archived)
     public string Status { get; set; } = "Active";

@@ -11,36 +11,85 @@
     <Grid RowDefinitions="Auto, *">
 
         <!-- 1. الهيدر العلوي لشاشة جدول المحاضرات -->
-        <Border Grid.Row="0" BackgroundColor="{StaticResource DarkSurface}" StrokeThickness="0" Padding="20,16" StrokeShape="RoundRectangle 0,0,24,24">
-            <VerticalStackLayout Spacing="2">
-                <Label Text="جدول المحاضرات الأسبوعي" FontSize="18" FontAttributes="Bold" TextColor="{StaticResource TextPrimary}" />
-                <Label Text="تنظيم وتحديد أوقات القاعات والمجموعات" FontSize="11" TextColor="{StaticResource TextSecondary}" />
+        <Border Grid.Row="0"
+                BackgroundColor="{StaticResource DarkSurface}"
+                StrokeThickness="0"
+                Padding="20,16"
+                StrokeShape="RoundRectangle 0,0,24,24">
+            <VerticalStackLayout Spacing="2" HorizontalOptions="Fill">
+                <Label Text="جدول المحاضرات الأسبوعي"
+                       FontSize="18"
+                       FontAttributes="Bold"
+                       TextColor="{StaticResource TextPrimary}"
+                       HorizontalTextAlignment="Start" />
+                <Label Text="تنظيم وتحديد أوقات القاعات والمجموعات"
+                       FontSize="11"
+                       TextColor="{StaticResource TextSecondary}"
+                       HorizontalTextAlignment="Start" />
             </VerticalStackLayout>
         </Border>
 
         <!-- 2. محتوى المحاضرات والأيام -->
         <ScrollView Grid.Row="1">
-            <VerticalStackLayout Padding="20" Spacing="18">
+            <VerticalStackLayout Padding="16,18,16,24" Spacing="16">
 
-                <!-- بطاقة المحاضرة القادمة -->
-                <Border IsVisible="{Binding HasNextLecture}"
+                <!-- بطاقة الموعد القادم للمدرس -->
+                <Border IsVisible="{Binding HasNextGroupSubject}"
                         BackgroundColor="{StaticResource DarkSurface}"
                         Stroke="{StaticResource AccentYellow}"
                         StrokeThickness="1.5"
                         StrokeShape="RoundRectangle 20"
                         Padding="16">
-                    <VerticalStackLayout Spacing="6">
-                        <HorizontalStackLayout Spacing="8">
-                            <Label Text="المحاضرة القادمة" FontSize="13" FontAttributes="Bold" TextColor="{StaticResource AccentYellow}" />
-                            <Label Text="{Binding NextLecture.StartTime, StringFormat='• تبدأ {0:hh\\:mm}'}" FontSize="12" TextColor="{StaticResource TextSecondary}" />
-                        </HorizontalStackLayout>
+                    <VerticalStackLayout Spacing="8" HorizontalOptions="Fill">
+                        <Grid ColumnDefinitions="*, Auto" ColumnSpacing="8">
+                            <Label Grid.Column="0"
+                                   Text="الموعد القادم"
+                                   FontSize="13"
+                                   FontAttributes="Bold"
+                                   TextColor="{StaticResource AccentYellow}"
+                                   HorizontalTextAlignment="Start" />
+                            <Label Grid.Column="1"
+                                   Text="{Binding NextGroupSubject.StartTime, StringFormat='تبدأ {0:hh\\:mm}'}"
+                                   FontSize="12"
+                                   FontAttributes="Bold"
+                                   TextColor="{StaticResource TextSecondary}"
+                                   HorizontalTextAlignment="End" />
+                        </Grid>
 
-                        <Label Text="{Binding NextLecture.HallName, StringFormat='القاعة: {0}'}" FontSize="15" FontAttributes="Bold" TextColor="{StaticResource TextPrimary}" />
+                        <Label Text="{Binding NextGroupSubject.Subject.Name}"
+                               FontSize="16"
+                               FontAttributes="Bold"
+                               TextColor="{StaticResource TextPrimary}"
+                               HorizontalTextAlignment="Start"
+                               LineBreakMode="TailTruncation" />
 
-                        <HorizontalStackLayout Spacing="12">
-                            <Label Text="{Binding NextLecture.StartTime, StringFormat='من {0:hh\\:mm}'}" FontSize="11" TextColor="{StaticResource AccentLime}" FontAttributes="Bold" />
-                            <Label Text="{Binding NextLecture.EndTime, StringFormat='إلى {0:hh\\:mm}'}" FontSize="11" TextColor="{StaticResource TextSecondary}" />
-                        </HorizontalStackLayout>
+                        <Label Text="{Binding NextGroupSubject.Group.Name, StringFormat='المجموعة: {0}'}"
+                               FontSize="12"
+                               FontAttributes="Bold"
+                               TextColor="{StaticResource AccentLime}"
+                               HorizontalTextAlignment="Start"
+                               LineBreakMode="TailTruncation" />
+
+                        <Border BackgroundColor="{StaticResource DarkBackground}"
+                                StrokeShape="RoundRectangle 12"
+                                StrokeThickness="0"
+                                Padding="12,8"
+                                HorizontalOptions="Fill">
+                            <Grid ColumnDefinitions="*, *" ColumnSpacing="10">
+                                <Label Grid.Column="0"
+                                       Text="{Binding NextGroupSubject.StartTime, StringFormat='من {0:hh\\:mm}'}"
+                                       FontSize="12"
+                                       FontAttributes="Bold"
+                                       TextColor="{StaticResource AccentYellow}"
+                                       HorizontalTextAlignment="Start" />
+                                <Label Grid.Column="1"
+                                       Text="{Binding NextGroupSubject.EndTime, StringFormat='إلى {0:hh\\:mm}'}"
+                                       FontSize="12"
+                                       FontAttributes="Bold"
+                                       TextColor="{StaticResource TextPrimary}"
+                                       HorizontalTextAlignment="End" />
+                            </Grid>
+                        </Border>
                     </VerticalStackLayout>
                 </Border>
 
@@ -166,46 +215,80 @@
                 </ScrollView>
 
                 <!-- بطاقة ملخص محاضرات اليوم المحدد -->
-                <Border BackgroundColor="{StaticResource DarkSurface}" StrokeShape="RoundRectangle 20" StrokeThickness="0" Padding="16">
-                    <Grid ColumnDefinitions="*, Auto" VerticalOptions="Center">
-                        <VerticalStackLayout Grid.Column="0" Spacing="2">
-                            <Label Text="{Binding SelectedDay, StringFormat='محاضرات اليوم ({0})'}" FontSize="14" FontAttributes="Bold" TextColor="{StaticResource TextPrimary}" />
-                            <Label Text="المحاضرات المجدولة لهذا اليوم" FontSize="11" TextColor="{StaticResource TextSecondary}" />
+                <Border BackgroundColor="{StaticResource DarkSurface}"
+                        StrokeShape="RoundRectangle 20"
+                        StrokeThickness="0"
+                        Padding="16">
+                    <Grid ColumnDefinitions="*, Auto" ColumnSpacing="10" VerticalOptions="Center">
+                        <VerticalStackLayout Grid.Column="0" Spacing="3">
+                            <Label Text="{Binding SelectedDay, StringFormat='محاضرات اليوم ({0})'}"
+                                   FontSize="14"
+                                   FontAttributes="Bold"
+                                   TextColor="{StaticResource TextPrimary}"
+                                   HorizontalTextAlignment="Start" />
+                            <Label Text="مواد ومجموعات المدرس المجدولة لهذا اليوم"
+                                   FontSize="11"
+                                   TextColor="{StaticResource TextSecondary}"
+                                   HorizontalTextAlignment="Start" />
                         </VerticalStackLayout>
-                        <Border Grid.Column="1" BackgroundColor="{StaticResource DarkBackground}" StrokeShape="RoundRectangle 10" Padding="10,6" StrokeThickness="0">
-                            <Label Text="{Binding LecturesList.Count, StringFormat='{}{0} حصص'}" FontSize="11" FontAttributes="Bold" TextColor="{StaticResource AccentYellow}" />
+                        <Border Grid.Column="1"
+                                BackgroundColor="{StaticResource DarkBackground}"
+                                StrokeShape="RoundRectangle 10"
+                                Padding="12,6"
+                                StrokeThickness="0"
+                                VerticalOptions="Center">
+                            <Label Text="{Binding GroupSubjectsList.Count, StringFormat='{}{0} حصص'}"
+                                   FontSize="11"
+                                   FontAttributes="Bold"
+                                   TextColor="{StaticResource AccentYellow}" />
                         </Border>
                     </Grid>
                 </Border>
 
-                <!-- قائمة المحاضرات المجدولة ديناميكياً من قاعدة البيانات -->
+                <!-- قائمة مواد ومجموعات المدرس المجدولة ديناميكياً من قاعدة البيانات -->
                 <VerticalStackLayout Spacing="12">
-                    <Label Text="قائمة المحاضرات" FontSize="14" FontAttributes="Bold" TextColor="{StaticResource AccentYellow}" />
+                    <Label Text="قائمة المحاضرات"
+                           FontSize="14"
+                           FontAttributes="Bold"
+                           TextColor="{StaticResource AccentYellow}"
+                           HorizontalTextAlignment="Start" />
 
-                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding LecturesList}" Spacing="12">
+                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding GroupSubjectsList}" Spacing="12">
                         <BindableLayout.ItemTemplate>
-                            <DataTemplate x:DataType="local:Lecture">
-                                <Border BackgroundColor="{StaticResource DarkSurface}" StrokeShape="RoundRectangle 18" StrokeThickness="0" Padding="16">
-                                    <Grid ColumnDefinitions="*, Auto" VerticalOptions="Center">
-                                        <!-- تفاصيل المحاضرة -->
-                                        <VerticalStackLayout Grid.Column="0" Spacing="4">
-                                            <Label Text="{Binding LectureNumber, StringFormat='محاضرة رقم {0}'}" FontSize="15" FontAttributes="Bold" TextColor="{StaticResource TextPrimary}" />
-                                            <HorizontalStackLayout Spacing="12">
-                                                <Label Text="{Binding HallName, StringFormat='📍 القاعة: {0}'}" FontSize="11" TextColor="{StaticResource AccentLime}" FontAttributes="Bold" />
-                                                <Label Text="{Binding StartTime, StringFormat='من {0:hh\\:mm}'}" FontSize="11" TextColor="{StaticResource AccentYellow}" />
-                                                <Label Text="{Binding EndTime, StringFormat='إلى {0:hh\\:mm}'}" FontSize="11" TextColor="{StaticResource TextSecondary}" />
-                                            </HorizontalStackLayout>
-                                        </VerticalStackLayout>
+                            <DataTemplate x:DataType="local:GroupSubject">
+                                <Border BackgroundColor="{StaticResource DarkSurface}"
+                                        StrokeShape="RoundRectangle 18"
+                                        StrokeThickness="0"
+                                        Padding="16">
+                                    <VerticalStackLayout Spacing="6" HorizontalOptions="Fill">
+                                        <Label Text="{Binding Subject.Name}"
+                                               FontSize="15"
+                                               FontAttributes="Bold"
+                                               TextColor="{StaticResource TextPrimary}"
+                                               HorizontalTextAlignment="Start"
+                                               LineBreakMode="TailTruncation" />
 
-                                        <!-- زر التعديل -->
-                                        <Button Grid.Column="1"
-                                                Text="تعديل"
-                                                Command="{Binding Source={RelativeSource AncestorType={x:Type local:ScheduleManagementViewModel}}, Path=EditLectureCommand}"
-                                                CommandParameter="{Binding .}"
-                                                BackgroundColor="{StaticResource DarkBackground}"
-                                                TextColor="{StaticResource TextPrimary}"
-                                                FontSize="11" CornerRadius="10" HeightRequest="34" Padding="12,0" />
-                                    </Grid>
+                                        <Label Text="{Binding Group.Name, StringFormat='👥 المجموعة: {0}'}"
+                                               FontSize="11"
+                                               FontAttributes="Bold"
+                                               TextColor="{StaticResource AccentLime}"
+                                               HorizontalTextAlignment="Start"
+                                               LineBreakMode="TailTruncation" />
+
+                                        <Grid ColumnDefinitions="*, *" ColumnSpacing="12">
+                                            <Label Grid.Column="0"
+                                                   Text="{Binding StartTime, StringFormat='من {0:hh\\:mm}'}"
+                                                   FontSize="11"
+                                                   FontAttributes="Bold"
+                                                   TextColor="{StaticResource AccentYellow}"
+                                                   HorizontalTextAlignment="Start" />
+                                            <Label Grid.Column="1"
+                                                   Text="{Binding EndTime, StringFormat='إلى {0:hh\\:mm}'}"
+                                                   FontSize="11"
+                                                   TextColor="{StaticResource TextSecondary}"
+                                                   HorizontalTextAlignment="End" />
+                                        </Grid>
+                                    </VerticalStackLayout>
                                 </Border>
                             </DataTemplate>
                         </BindableLayout.ItemTemplate>

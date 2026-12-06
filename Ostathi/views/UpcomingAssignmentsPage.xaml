@@ -4,6 +4,7 @@
              xmlns:local="clr-namespace:Ostathi"
              x:Class="Ostathi.UpcomingAssignmentsPage"
              x:Name="UpcomingAssignmentsRootPage"
+             x:DataType="local:UpcomingAssignmentsViewModel"
              Title="تكاليف الدكتور"
              BackgroundColor="{StaticResource DarkBackground}"
              FlowDirection="RightToLeft">
@@ -147,7 +148,7 @@
 
                                 <Border.GestureRecognizers>
                                     <TapGestureRecognizer
-                                        Command="{Binding BindingContext.OpenAssignmentCommand, Source={x:Reference UpcomingAssignmentsRootPage}}"
+                                        Command="{Binding Source={x:Reference UpcomingAssignmentsRootPage}, Path=BindingContext.OpenAssignmentCommand}"
                                         CommandParameter="{Binding .}" />
                                 </Border.GestureRecognizers>
 

@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="Ostathi.StudentsGroupAssignmentsPage"
+             FlowDirection="RightToLeft"
+             Title="تكاليف مجموعة المادة">
+
+    <ScrollView Padding="16">
+        <VerticalStackLayout Spacing="14">
+
+            <!-- Header displaying the active subject group name -->
+            <Label Text="{Binding GroupSubject}"
+                   FontSize="20"
+                   FontAttributes="Bold" />
+
+            <!-- Assignment form card -->
+            <Border Padding="14"
+                    Stroke="#D0D7DE"
+                    StrokeThickness="1"
+                    StrokeShape="RoundRectangle 10">
+                <VerticalStackLayout Spacing="10">
+
+                    <!-- Assignment title -->
+                    <VerticalStackLayout Spacing="4">
+                        <Label Text="عنوان التكليف" FontAttributes="Bold" />
+                        <Entry Text="{Binding Title}"
+                               Placeholder="أدخل عنوان التكليف" />
+                    </VerticalStackLayout>
+
+                    <!-- Submission status picker -->
+                    <VerticalStackLayout Spacing="4">
+                        <Label Text="حالة التسليم" FontAttributes="Bold" />
+                        <Picker ItemsSource="{Binding StatusOptions}"
+                                SelectedItem="{Binding SelectedStatus}" />
+                    </VerticalStackLayout>
+
+                    <!-- Due date picker -->
+                    <VerticalStackLayout Spacing="4">
+                        <Label Text="تاريخ الاستحقاق" FontAttributes="Bold" />
+                        <DatePicker Date="{Binding DueDate}" />
+                    </VerticalStackLayout>
+
+                    <!-- Grade and max grade -->
+                    <Grid ColumnDefinitions="*,12,*" ColumnSpacing="0">
+                        <VerticalStackLayout Grid.Column="0" Spacing="4">
+                            <Label Text="الدرجة" FontAttributes="Bold" />
+                            <Entry Text="{Binding Grade}"
+                                   Keyboard="Numeric"
+                                   Placeholder="اختياري" />
+                        </VerticalStackLayout>
+
+                        <VerticalStackLayout Grid.Column="2" Spacing="4">
+                            <Label Text="الدرجة العظمى" FontAttributes="Bold" />
+                            <Entry Text="{Binding MaxGrade}"
+                                   Keyboard="Numeric" />
+                        </VerticalStackLayout>
+                    </Grid>
+
+                    <!-- Description -->
+                    <VerticalStackLayout Spacing="4">
+                        <Label Text="الوصف" FontAttributes="Bold" />
+                        <Editor Text="{Binding Description}"
+                                HeightRequest="70"
+                                Placeholder="تفاصيل التكليف..." />
+                    </VerticalStackLayout>
+
+                    <!-- Notes -->
+                    <VerticalStackLayout Spacing="4">
+                        <Label Text="ملاحظات" FontAttributes="Bold" />
+                        <Editor Text="{Binding Notes}"
+                                HeightRequest="60"
+                                Placeholder="ملاحظات إضافية..." />
+                    </VerticalStackLayout>
+
+                    <!-- Action buttons -->
+                    <FlexLayout Wrap="Wrap" JustifyContent="Start" Direction="Row">
+                        <Button Text="إضافة"
+                                Command="{Binding AddAssignmentCommand}"
+                                Margin="0,4,8,4" />
+                        <Button Text="تعديل"
+                                Command="{Binding UpdateAssignmentCommand}"
+                                Margin="0,4,8,4" />
+                        <Button Text="حذف"
+                                Command="{Binding DeleteAssignmentCommand}"
+                                Margin="0,4,8,4" />
+                        <Button Text="تفريغ الحقول"
+                                Command="{Binding ClearFormCommand}"
+                                Margin="0,4,8,4" />
+                    </FlexLayout>
+
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Loading indicator -->
+            <ActivityIndicator IsRunning="{Binding IsBusy}"
+                               IsVisible="{Binding IsBusy}" />
+
+            <!-- Assignments list -->
+            <Label Text="قائمة التكاليف"
+                   FontSize="17"
+                   FontAttributes="Bold" />
+
+            <CollectionView ItemsSource="{Binding Assignments}"
+                            SelectedItem="{Binding SelectedAssignment}"
+                            SelectionMode="Single">
+                <CollectionView.EmptyView>
+                    <Label Text="لا توجد تكاليف مسجلة لهذه المجموعة بعد."
+                           Opacity="0.7"
+                           Margin="0,12" />
+                </CollectionView.EmptyView>
+
+                <CollectionView.ItemTemplate>
+                    <DataTemplate>
+                        <Border Padding="12"
+                                Margin="0,0,0,8"
+                                Stroke="#E0E4E8"
+                                StrokeThickness="1"
+                                StrokeShape="RoundRectangle 8">
+                            <VerticalStackLayout Spacing="4">
+                                <Label Text="{Binding Title}"
+                                       FontSize="16"
+                                       FontAttributes="Bold" />
+                                <Label Text="{Binding Status, StringFormat='الحالة: {0}'}"
+                                       FontSize="13" />
+                                <Label Text="{Binding DueDate, StringFormat='تاريخ الاستحقاق: {0:yyyy-MM-dd}'}"
+                                       FontSize="13"
+                                       Opacity="0.8" />
+                                <Label Text="{Binding Grade, StringFormat='الدرجة: {0}'}"
+                                       FontSize="13"
+                                       Opacity="0.8" />
+                                <Label Text="{Binding Notes}"
+                                       FontSize="12"
+                                       Opacity="0.75" />
+                            </VerticalStackLayout>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

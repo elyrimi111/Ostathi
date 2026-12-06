@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -29,8 +30,13 @@ public partial class ExportMasterViewModel : ObservableObject
     public ICommand ExportPdfCommand { get; }
 
     public ExportMasterViewModel()
+        : this(CurrentSession.Instance.DbContext ?? new AppDbContext())
     {
-        _context = new AppDbContext();
+    }
+
+    public ExportMasterViewModel(AppDbContext context)
+    {
+        _context = context ?? throw new ArgumentNullException(nameof(context));
         _exportService = new ExportService(_context);
 
         ClosePageCommand = new AsyncRelayCommand(ClosePageAsync);
@@ -46,6 +52,26 @@ public partial class ExportMasterViewModel : ObservableObject
         }
     }
 
+    partial void OnGroupSubjectIdChanged(int value)
+    {
+        if (value > 0 && GroupId <= 0)
+        {
+            _ = ResolveGroupFromGroupSubjectAsync(value);
+        }
+    }
+
+    private async Task ResolveGroupFromGroupSubjectAsync(int groupSubjectId)
+    {
+        var groupSubject = await _context.GroupSubjects
+            .AsNoTracking()
+            .FirstOrDefaultAsync(gs => gs.Id == groupSubjectId);
+
+        if (groupSubject != null && groupSubject.GroupId > 0)
+        {
+            GroupId = groupSubject.GroupId;
+        }
+    }
+
     private async Task LoadGroupDetailsAsync(int id)
     {
         CurrentGroup = await _context.Groups
@@ -55,21 +81,40 @@ public partial class ExportMasterViewModel : ObservableObject
 
     private async Task<int> ResolveSubjectIdAsync()
     {
-        if (GroupSubjectId <= 0)
+        if (GroupSubjectId > 0)
         {
-            return 0;
+            var groupSubject = await _context.GroupSubjects
+                .AsNoTracking()
+                .FirstOrDefaultAsync(gs => gs.Id == GroupSubjectId);
+
+            if (groupSubject != null)
+            {
+                if (GroupId <= 0 && groupSubject.GroupId > 0)
+                {
+                    GroupId = groupSubject.GroupId;
+                }
+
+                if (groupSubject.SubjectId > 0)
+                {
+                    return groupSubject.SubjectId;
+                }
+            }
         }
 
-        var groupSubject = await _context.GroupSubjects
-            .AsNoTracking()
-            .FirstOrDefaultAsync(gs => gs.Id == GroupSubjectId);
-
-        if (groupSubject != null && GroupId <= 0)
+        if (GroupId > 0)
         {
-            GroupId = groupSubject.GroupId;
+            var fallbackGroupSubject = await _context.GroupSubjects
+                .AsNoTracking()
+                .OrderBy(gs => gs.Id)
+                .FirstOrDefaultAsync(gs => gs.GroupId == GroupId && gs.Status != "Archived");
+
+            if (fallbackGroupSubject != null)
+            {
+                return fallbackGroupSubject.SubjectId;
+            }
         }
 
-        return groupSubject?.SubjectId ?? 0;
+        return 0;
     }
 
     private async Task ClosePageAsync()
@@ -107,6 +152,6 @@ public partial class ExportMasterViewModel : ObservableObject
         }
 
         int subjectId = await ResolveSubjectIdAsync();
-        await _exportService.ExportToHtmlReportAsync(GroupId, subjectId);
+        await _exportService.ExportToPdfAsync(GroupId, subjectId);
     }
 }

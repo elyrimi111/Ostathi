@@ -13,21 +13,32 @@ namespace Ostathi.ViewModels
 {
     public class GroupSubjectDisplayItem
     {
-        public GroupSubject GroupSubject { get; set; } = null!;
-        public int Id => GroupSubject.Id;
-        public int GroupId => GroupSubject.GroupId;
-        public int SubjectId => GroupSubject.SubjectId;
+    public GroupSubject GroupSubject { get; set; } = null!;
+    public int Id => GroupSubject.Id;
+    public int GroupId => GroupSubject.GroupId;
+    public int SubjectId => GroupSubject.SubjectId;
 
-        public string GroupName { get; set; } = string.Empty;
-        public string SubjectName { get; set; } = string.Empty;
-        public string MajorName { get; set; } = string.Empty;
-        public string AcademicYear { get; set; } = string.Empty;
-        public string Status => GroupSubject.Status;
-        public string? Notes => GroupSubject.Notes;
-    }
+    public string GroupName { get; set; } = string.Empty;
+    public string SubjectName { get; set; } = string.Empty;
+    public string MajorName { get; set; } = string.Empty;
+    public string AcademicYear { get; set; } = string.Empty;
+    public int TakenLecturesCount { get; set; }
+    public int TotalLecturesCount { get; set; } = 12;
+
+    // Progress value between 0.0 and 1.0 for MAUI ProgressBar
+    public double TakenProgress => TotalLecturesCount > 0
+        ? Math.Clamp((double)TakenLecturesCount / TotalLecturesCount, 0.0, 1.0)
+        : 0.0;
+
+    public string LecturesProgressText => $"{TakenLecturesCount} / {TotalLecturesCount} محاضرات";
+    public string Status => GroupSubject.Status;
+    public string? Notes => GroupSubject.Notes;
+}
+
 
     public class GroupSubjectsManagementViewModel : BaseViewModel
     {
+        private readonly CurrentSession _session = CurrentSession.Instance;
         private readonly GroupSubjectService _groupSubjectService;
         private readonly AppDbContext _dbContext;
 
@@ -84,15 +95,24 @@ namespace Ostathi.ViewModels
 
         public GroupSubjectsManagementViewModel(GroupSubjectService groupSubjectService, AppDbContext dbContext)
         {
-            _groupSubjectService = groupSubjectService;
-            _dbContext = dbContext;
+            _groupSubjectService = groupSubjectService ?? throw new ArgumentNullException(nameof(groupSubjectService));
+            _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
 
             RemoveSubjectCommand = new Command<GroupSubjectDisplayItem>(async (item) => await OnRemoveSubjectExecuted(item));
             OpenAssignSubjectCommand = new Command(async () => await OnOpenAssignSubjectExecuted());
             ClearFiltersCommand = new Command(OnClearFiltersExecuted);
             OpenManageSubjectCommand = new Command<GroupSubjectDisplayItem>(async (item) => await OnOpenManageSubjectExecuted(item));
 
+            MessengerService.LectureAdded += OnLecturesUpdated;
             _ = LoadInitialDataAsync();
+        }
+
+        private void OnLecturesUpdated()
+        {
+            MainThread.BeginInvokeOnMainThread(() =>
+            {
+                _ = LoadInitialDataAsync();
+            });
         }
 
         private void UpdateBusyState()
@@ -110,11 +130,23 @@ namespace Ostathi.ViewModels
             {
                 IsBusy = true;
                 UpdateBusyState();
+                await _session.LoadSessionAsync();
 
                 var subjects = await _dbContext.Subjects.AsNoTracking().ToListAsync();
                 var majors = await _dbContext.Majors.AsNoTracking().ToListAsync();
                 var groups = await _dbContext.Groups.AsNoTracking().ToListAsync();
                 var allRelations = await _dbContext.GroupSubjects.AsNoTracking().ToListAsync();
+
+                var takenCountsByGroupSubject = await _dbContext.GroupSubjectLucters
+                    .AsNoTracking()
+                    .Where(x => x.IsTaken)
+                    .GroupBy(x => x.GroupSubjectId)
+                    .Select(g => new
+                    {
+                        GroupSubjectId = g.Key,
+                        Count = g.Select(x => x.LectureId > 0 ? x.LectureId : x.Id).Distinct().Count()
+                    })
+                    .ToDictionaryAsync(x => x.GroupSubjectId, x => x.Count);
 
                 _subjectsById = subjects.ToDictionary(s => s.Id);
                 _majorsById = majors.ToDictionary(m => m.Id);
@@ -130,13 +162,17 @@ namespace Ostathi.ViewModels
                         _majorsById.TryGetValue(grp.MajorId, out maj);
                     }
 
+                    int linkedTaken = takenCountsByGroupSubject.TryGetValue(gs.Id, out var c) ? c : 0;
+                    int takenCount = gs.TakenLecturesCount > 0 ? gs.TakenLecturesCount : linkedTaken;
+
                     return new GroupSubjectDisplayItem
                     {
                         GroupSubject = gs,
                         GroupName = grp?.Name ?? $"مجموعة #{gs.GroupId}",
                         SubjectName = subj?.Name ?? $"مادة #{gs.SubjectId}",
                         MajorName = maj?.Name ?? string.Empty,
-                        AcademicYear = grp?.AcademicYear ?? string.Empty
+                        AcademicYear = grp?.AcademicYear ?? string.Empty,
+                        TakenLecturesCount = takenCount
                     };
                 }).ToList();
 

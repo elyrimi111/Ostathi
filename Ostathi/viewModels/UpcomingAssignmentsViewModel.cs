@@ -1,17 +1,15 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
-using System.Reflection;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Graphics;
+using Ostathi.Services;
 
 namespace Ostathi;
 
@@ -21,6 +19,7 @@ public class UpcomingAssignmentCardItem
     public int GroupSubjectId { get; set; }
     public int GroupId { get; set; }
     public int SubjectId { get; set; }
+    public int? TeacherId { get; set; }
     public string Title { get; set; } = string.Empty;
     public string GroupSubjectLabel { get; set; } = string.Empty;
     public DateTime DueDate { get; set; }
@@ -32,7 +31,13 @@ public class UpcomingAssignmentCardItem
 
 public class UpcomingAssignmentsViewModel : BindableObject
 {
-    private readonly AppDbContext _dbContext = new();
+    private readonly CurrentSession _session = CurrentSession.Instance;
+    private readonly AppDbContext _dbContext;
+
+    private int _currentTeacherId;
+    private int _defaultGroupSubjectId;
+    private int _defaultGroupId;
+    private int _defaultSubjectId;
 
     private bool _isBusy;
     public bool IsBusy
@@ -126,19 +131,45 @@ public class UpcomingAssignmentsViewModel : BindableObject
 
     public UpcomingAssignmentsViewModel()
     {
+        _dbContext = _session.DbContext;
+
         RefreshCommand = new Command(async () => await LoadUpcomingAssignmentsAsync());
         CreateAssignmentCommand = new Command(async () => await OnCreateAssignmentAsync());
         OpenAssignmentCommand = new Command<UpcomingAssignmentCardItem>(async (item) => await OnOpenAssignmentAsync(item));
 
+        MessengerService.LectureAdded += OnAssignmentsUpdated;
         _ = LoadUpcomingAssignmentsAsync();
+    }
+
+    private void OnAssignmentsUpdated()
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            _ = LoadUpcomingAssignmentsAsync();
+        });
     }
 
     private async Task<(int TeacherId, string DoctorName)> ResolveCurrentTeacherAsync()
     {
+        await _session.LoadSessionAsync();
+
         var teacher = await _dbContext.Teachers
             .AsNoTracking()
             .OrderBy(t => t.Id)
             .FirstOrDefaultAsync();
+
+        if (_session.TeacherId > 0)
+        {
+            var sessionTeacher = await _dbContext.Teachers
+                .AsNoTracking()
+                .FirstOrDefaultAsync(t => t.Id == _session.TeacherId);
+
+            var sessionName = string.IsNullOrWhiteSpace(sessionTeacher?.Name)
+                ? "د. محمد اليريمي"
+                : sessionTeacher!.Name;
+
+            return (_session.TeacherId, sessionName);
+        }
 
         if (teacher != null)
         {
@@ -164,10 +195,12 @@ public class UpcomingAssignmentsViewModel : BindableObject
         {
             IsBusy = true;
 
-            var today = DateTime.Now.Date;
+            var today = DateTime.Today;
             var arCulture = new CultureInfo("ar");
 
             var (teacherId, doctorName) = await ResolveCurrentTeacherAsync();
+            _currentTeacherId = teacherId;
+
             if (teacherId <= 0)
             {
                 MainThread.BeginInvokeOnMainThread(() =>
@@ -182,21 +215,33 @@ public class UpcomingAssignmentsViewModel : BindableObject
                 return;
             }
 
-            var teacherGroupSubjectIds = await _dbContext.GroupSubjectLucters
+            var linkedGroupSubjectIds = await _dbContext.GroupSubjectLucters
                 .AsNoTracking()
                 .Where(x => x.TeacherId == teacherId && x.GroupSubjectId > 0)
                 .Select(x => x.GroupSubjectId)
                 .Distinct()
                 .ToListAsync();
 
-            var teacherGroupSubjectSet = teacherGroupSubjectIds.ToHashSet();
+            var teacherGroupSubjectSet = linkedGroupSubjectIds.ToHashSet();
 
             var groupSubjects = await _dbContext.GroupSubjects
                 .AsNoTracking()
                 .Include(gs => gs.Group)
                 .Include(gs => gs.Subject)
-                .Where(gs => teacherGroupSubjectSet.Contains(gs.Id) && gs.Status != "Archived")
+                .Where(gs => gs.Status != "Archived" &&
+                            (gs.TeacherId == teacherId || teacherGroupSubjectSet.Contains(gs.Id)))
+                .OrderBy(gs => gs.Id)
                 .ToListAsync();
+
+            foreach (var gs in groupSubjects)
+            {
+                teacherGroupSubjectSet.Add(gs.Id);
+            }
+
+            var firstGs = groupSubjects.FirstOrDefault();
+            _defaultGroupSubjectId = firstGs?.Id ?? 0;
+            _defaultGroupId = firstGs?.GroupId ?? 0;
+            _defaultSubjectId = firstGs?.SubjectId ?? 0;
 
             var gsById = groupSubjects.ToDictionary(gs => gs.Id, gs => gs);
 
@@ -241,85 +286,46 @@ public class UpcomingAssignmentsViewModel : BindableObject
     {
         var result = new List<UpcomingAssignmentCardItem>();
 
-        var dbSetProp = _dbContext.GetType().GetProperty("Assignments");
-        if (dbSetProp?.GetValue(_dbContext) is not IQueryable queryable)
+        var assignments = await _dbContext.GroupSubjectAssignments
+            .AsNoTracking()
+            .Where(a => teacherGroupSubjectSet.Contains(a.GroupSubjectId) || a.TeacherId == teacherId)
+            .ToListAsync();
+
+        foreach (var assignment in assignments)
         {
-            return result;
-        }
-
-        var listMethod = typeof(EntityFrameworkQueryableExtensions)
-            .GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .FirstOrDefault(m => m.Name == nameof(EntityFrameworkQueryableExtensions.ToListAsync) && m.GetParameters().Length == 2);
-
-        if (listMethod == null)
-        {
-            return result;
-        }
-
-        var genericToList = listMethod.MakeGenericMethod(queryable.ElementType);
-        var taskObj = genericToList.Invoke(null, new object[] { queryable, CancellationToken.None }) as Task;
-
-        if (taskObj == null)
-        {
-            return result;
-        }
-
-        await taskObj.ConfigureAwait(false);
-
-        var taskResultProp = taskObj.GetType().GetProperty("Result");
-        if (taskResultProp?.GetValue(taskObj) is not IEnumerable rawItems)
-        {
-            return result;
-        }
-
-        foreach (var entity in rawItems)
-        {
-            if (entity == null) continue;
-            var type = entity.GetType();
-
-            int id = ReadInt(type, entity, "Id");
-            int gsId = ReadInt(type, entity, "GroupSubjectId");
-            int entityTeacherId = ReadInt(type, entity, "TeacherId");
-
-            bool belongsToDoctor =
-                (gsId > 0 && teacherGroupSubjectSet.Contains(gsId)) ||
-                (entityTeacherId > 0 && entityTeacherId == teacherId);
-
-            if (!belongsToDoctor)
-            {
-                continue;
-            }
-
-            string title = ReadString(type, entity, "Title", "Name") ?? "تكليف";
-            string status = ReadString(type, entity, "Status") ?? string.Empty;
-            DateTime dueDate = ReadDateTime(type, entity, "DueDate", "Deadline", "EndDate");
-
+            string status = assignment.Status ?? string.Empty;
             if (string.Equals(status, "Completed", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(status, "Archived", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            if (dueDate != default && dueDate.Date < today)
+            DateTime dueDate = assignment.DueDate != default ? assignment.DueDate.Date : default;
+            if (dueDate != default && dueDate < today)
             {
                 continue;
             }
 
-            gsById.TryGetValue(gsId, out var gs);
+            gsById.TryGetValue(assignment.GroupSubjectId, out var gs);
             string subjectName = gs?.Subject?.Name ?? $"مادة #{gs?.SubjectId ?? 0}";
             string groupName = gs?.Group?.Name ?? $"مجموعة #{gs?.GroupId ?? 0}";
 
-            bool isDueToday = dueDate != default && dueDate.Date == today;
+            string title = !string.IsNullOrWhiteSpace(assignment.Notes)
+                ? assignment.Notes!.Trim()
+                : $"تكليف {subjectName}";
+
+            bool isDueToday = dueDate != default && dueDate == today;
             string dueText = dueDate != default
                 ? $"📅 التسليم: {dueDate.ToString("d MMMM yyyy", arCulture)}"
                 : "📅 موعد التسليم غير محدد";
 
             result.Add(new UpcomingAssignmentCardItem
             {
-                AssignmentId = id,
-                GroupSubjectId = gsId,
+                AssignmentId = assignment.Id,
+                GroupSubjectId = assignment.GroupSubjectId,
                 GroupId = gs?.GroupId ?? 0,
                 SubjectId = gs?.SubjectId ?? 0,
+                TeacherId = assignment.TeacherId ?? gs?.TeacherId ?? teacherId,
                 Title = title,
                 GroupSubjectLabel = $"{subjectName} • {groupName}",
                 DueDate = dueDate == default ? DateTime.MaxValue : dueDate,
@@ -336,58 +342,33 @@ public class UpcomingAssignmentsViewModel : BindableObject
             .ToList();
     }
 
-    private static int ReadInt(Type type, object obj, params string[] names)
-    {
-        foreach (var name in names)
-        {
-            var prop = type.GetProperty(name);
-            if (prop?.GetValue(obj) is int val)
-                return val;
-        }
-        return 0;
-    }
-
-    private static string? ReadString(Type type, object obj, params string[] names)
-    {
-        foreach (var name in names)
-        {
-            var prop = type.GetProperty(name);
-            if (prop?.GetValue(obj) is string s && !string.IsNullOrWhiteSpace(s))
-                return s;
-        }
-        return null;
-    }
-
-    private static DateTime ReadDateTime(Type type, object obj, params string[] names)
-    {
-        foreach (var name in names)
-        {
-            var prop = type.GetProperty(name);
-            var val = prop?.GetValue(obj);
-            if (val is DateTime dt)
-                return dt;
-            if (val is DateTimeOffset dto)
-                return dto.DateTime;
-        }
-        return default;
-    }
-
     private async Task OnCreateAssignmentAsync()
     {
         if (Shell.Current == null) return;
-        await Shell.Current.GoToAsync(nameof(AssignmentDetailManagementPage));
+
+        var query = new Dictionary<string, object?>
+        {
+            ["FlowMode"] = "Assignment",
+            ["TargetRoute"] = nameof(AddUpdateGroupSubjectAssignmentPage),
+            ["TeacherId"] = _currentTeacherId > 0 ? _currentTeacherId : null
+        };
+
+        await Shell.Current.GoToAsync(nameof(GroupSubjectPickerPage), query);
     }
 
     private async Task OnOpenAssignmentAsync(UpcomingAssignmentCardItem? item)
     {
         if (item == null || Shell.Current == null) return;
 
-        if (item.AssignmentId > 0)
+        var query = new Dictionary<string, object?>
         {
-            await Shell.Current.GoToAsync($"{nameof(AssignmentDetailManagementPage)}?AssignmentId={item.AssignmentId}");
-            return;
-        }
+            ["AssignmentId"] = item.AssignmentId,
+            ["GroupSubjectId"] = item.GroupSubjectId > 0 ? item.GroupSubjectId : _defaultGroupSubjectId,
+            ["GroupId"] = item.GroupId > 0 ? item.GroupId : _defaultGroupId,
+            ["SubjectId"] = item.SubjectId > 0 ? item.SubjectId : _defaultSubjectId,
+            ["TeacherId"] = item.TeacherId ?? (_currentTeacherId > 0 ? _currentTeacherId : null)
+        };
 
-        await Shell.Current.GoToAsync(nameof(AssignmentDetailManagementPage));
+        await Shell.Current.GoToAsync(nameof(AddUpdateGroupSubjectAssignmentPage), query);
     }
 }

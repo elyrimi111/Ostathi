@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:local="clr-namespace:Ostathi"
+             x:Class="Ostathi.MakeupLecturePage"
+             x:DataType="local:MakeupLectureViewModel"
+             Title="المحاضرات التعويضية"
+             BackgroundColor="{StaticResource DarkBackground}"
+             FlowDirection="RightToLeft">
+
+    <Grid RowDefinitions="Auto, *">
+
+        <!-- 1. رأس الصفحة -->
+        <Grid Grid.Row="0"
+              ColumnDefinitions="Auto, *, Auto"
+              Padding="16,14"
+              VerticalOptions="Center"
+              BackgroundColor="{StaticResource DarkBackground}">
+
+            <Button Grid.Column="0"
+                    Text="✕"
+                    FontSize="16"
+                    TextColor="{StaticResource TextPrimary}"
+                    BackgroundColor="{StaticResource DarkSurface}"
+                    CornerRadius="18"
+                    WidthRequest="36"
+                    HeightRequest="36"
+                    VerticalOptions="Center"
+                    Command="{Binding CloseCommand}" />
+
+            <Label Grid.Column="1"
+                   Text="المحاضرات التعويضية (الملغاة)"
+                   FontSize="15"
+                   FontAttributes="Bold"
+                   TextColor="{StaticResource AccentYellow}"
+                   VerticalOptions="Center"
+                   HorizontalOptions="Center" />
+
+            <Button Grid.Column="2"
+                    Text="↻"
+                    FontSize="16"
+                    FontAttributes="Bold"
+                    TextColor="{StaticResource AccentYellow}"
+                    BackgroundColor="{StaticResource DarkSurface}"
+                    CornerRadius="18"
+                    WidthRequest="36"
+                    HeightRequest="36"
+                    VerticalOptions="Center"
+                    Command="{Binding RefreshCommand}" />
+        </Grid>
+
+        <!-- 2. قائمة المحاضرات الملغاة -->
+        <RefreshView Grid.Row="1"
+                     Command="{Binding RefreshCommand}"
+                     IsRefreshing="{Binding IsBusy}">
+
+            <ScrollView Padding="14,6,14,20">
+                <VerticalStackLayout Spacing="12">
+
+                    <!-- شريط ملخص عدد المحاضرات الملغاة -->
+                    <Border BackgroundColor="{StaticResource DarkSurface}"
+                            Stroke="#2A2A2A"
+                            StrokeThickness="1"
+                            StrokeShape="RoundRectangle 14"
+                            Padding="14,10">
+                        <Grid ColumnDefinitions="*, Auto" VerticalOptions="Center">
+                            <Label Grid.Column="0"
+                                   Text="المحاضرات الملغاة بانتظار التعويض"
+                                   FontSize="13"
+                                   FontAttributes="Bold"
+                                   TextColor="{StaticResource TextPrimary}"
+                                   VerticalOptions="Center" />
+                            <Label Grid.Column="1"
+                                   Text="{Binding CancelledLectures.Count}"
+                                   FontSize="16"
+                                   FontAttributes="Bold"
+                                   TextColor="{StaticResource AccentYellow}"
+                                   VerticalOptions="Center" />
+                        </Grid>
+                    </Border>
+
+                    <!-- حالة عدم وجود محاضرات ملغاة -->
+                    <Border IsVisible="{Binding IsEmpty}"
+                            BackgroundColor="{StaticResource DarkSurface}"
+                            Stroke="#2A2A2A"
+                            StrokeThickness="1"
+                            StrokeShape="RoundRectangle 16"
+                            Padding="24">
+                        <VerticalStackLayout Spacing="6" HorizontalOptions="Center">
+                            <Label Text="لا توجد محاضرات ملغاة حالياً"
+                                   FontSize="14"
+                                   FontAttributes="Bold"
+                                   TextColor="{StaticResource TextPrimary}"
+                                   HorizontalTextAlignment="Center" />
+                            <Label Text="ستظهر هنا تلقائياً المحاضرات التي حالتها ملغاة لتعويضها"
+                                   FontSize="11"
+                                   TextColor="{StaticResource TextSecondary}"
+                                   HorizontalTextAlignment="Center" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- قائمة البطاقات -->
+                    <CollectionView ItemsSource="{Binding CancelledLectures}"
+                                    SelectionMode="None">
+                        <CollectionView.ItemsLayout>
+                            <LinearItemsLayout Orientation="Vertical" ItemSpacing="10" />
+                        </CollectionView.ItemsLayout>
+
+                        <CollectionView.ItemTemplate>
+                            <DataTemplate x:DataType="local:CancelledLectureItem">
+                                <Border BackgroundColor="{StaticResource DarkSurface}"
+                                        Stroke="#2A2A2A"
+                                        StrokeThickness="1"
+                                        StrokeShape="RoundRectangle 16"
+                                        Padding="14">
+                                    <Grid RowDefinitions="Auto, Auto, Auto" RowSpacing="8">
+
+                                        <!-- الصف الأول: اسم المادة والمجموعة وحالة الإلغاء -->
+                                        <Grid Grid.Row="0" ColumnDefinitions="*, Auto" ColumnSpacing="8">
+                                            <VerticalStackLayout Grid.Column="0" Spacing="2">
+                                                <Label Text="{Binding SubjectName}"
+                                                       FontSize="14"
+                                                       FontAttributes="Bold"
+                                                       TextColor="{StaticResource TextPrimary}"
+                                                       LineBreakMode="TailTruncation" />
+                                                <Label Text="{Binding GroupName}"
+                                                       FontSize="12"
+                                                       TextColor="{StaticResource TextSecondary}"
+                                                       LineBreakMode="TailTruncation" />
+                                            </VerticalStackLayout>
+
+                                            <Border Grid.Column="1"
+                                                    BackgroundColor="#3A1D1D"
+                                                    Stroke="#EF4444"
+                                                    StrokeThickness="1"
+                                                    StrokeShape="RoundRectangle 8"
+                                                    Padding="8,3"
+                                                    VerticalOptions="Start">
+                                                <Label Text="ملغاة"
+                                                       FontSize="11"
+                                                       FontAttributes="Bold"
+                                                       TextColor="#FCA5A5" />
+                                            </Border>
+                                        </Grid>
+
+                                        <!-- الصف الثاني: التاريخ والوقت والقاعة -->
+                                        <Grid Grid.Row="1" ColumnDefinitions="*, *, *" ColumnSpacing="6">
+                                            <Label Grid.Column="0"
+                                                   Text="{Binding DateText}"
+                                                   FontSize="11"
+                                                   TextColor="{StaticResource AccentYellow}"
+                                                   LineBreakMode="TailTruncation" />
+                                            <Label Grid.Column="1"
+                                                   Text="{Binding TimeText}"
+                                                   FontSize="11"
+                                                   TextColor="{StaticResource TextPrimary}"
+                                                   LineBreakMode="TailTruncation" />
+                                            <Label Grid.Column="2"
+                                                   Text="{Binding HallName}"
+                                                   FontSize="11"
+                                                   TextColor="{StaticResource AccentLime}"
+                                                   LineBreakMode="TailTruncation" />
+                                        </Grid>
+
+                                        <!-- الصف الثالث: زر جدولة التعويض -->
+                                        <Grid Grid.Row="2" ColumnDefinitions="*, Auto" ColumnSpacing="8" VerticalOptions="Center">
+                                            <Label Grid.Column="0"
+                                                   Text="{Binding NotesText}"
+                                                   FontSize="11"
+                                                   TextColor="{StaticResource TextSecondary}"
+                                                   VerticalOptions="Center"
+                                                   LineBreakMode="TailTruncation" />
+
+                                            <Button Grid.Column="1"
+                                                    Text="جدولة تعويض"
+                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type local:MakeupLectureViewModel}}, Path=ScheduleMakeupCommand}"
+                                                    CommandParameter="{Binding .}"
+                                                    BackgroundColor="{StaticResource AccentYellow}"
+                                                    TextColor="{StaticResource DarkBackground}"
+                                                    FontSize="11"
+                                                    FontAttributes="Bold"
+                                                    CornerRadius="10"
+                                                    HeightRequest="34"
+                                                    Padding="12,0" />
+                                        </Grid>
+
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </CollectionView.ItemTemplate>
+                    </CollectionView>
+
+                </VerticalStackLayout>
+            </ScrollView>
+        </RefreshView>
+
+    </Grid>
+
+</ContentPage>

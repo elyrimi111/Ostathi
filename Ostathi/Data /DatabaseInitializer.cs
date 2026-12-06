@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Maui.Storage;
 using Ostathi.Services;
 
 namespace Ostathi;
@@ -29,7 +30,7 @@ public static class DatabaseInitializer
         // Enforce foreign key constraints per connection in SQLite
         await dbContext.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = ON;");
 
-        // Seed default test data in dependency order
+        // Seed default data in dependency order
         await SeedSystemSettingsAsync(dbContext);
         await SeedTeacherAsync(dbContext);
         await SeedMajorsAsync(dbContext);
@@ -80,7 +81,7 @@ public static class DatabaseInitializer
         }
     }
 
-    // Seed default system settings into SystemSettings table
+    // Seed initial system settings including two semesters
     private static async Task SeedSystemSettingsAsync(AppDbContext dbContext)
     {
         if (await dbContext.SystemSettings.AnyAsync()) return;
@@ -89,7 +90,9 @@ public static class DatabaseInitializer
 
         await settingsService.SetValueAsync("LecturerName", "أ. محمد اليريمي");
         await settingsService.SetValueAsync("AcademicYear", "2026 - 2027");
+        await settingsService.SetValueAsync("AcademicYears", "2025 - 2026,2026 - 2027,2027 - 2028");
         await settingsService.SetValueAsync("Semester", "الترم الأول");
+        await settingsService.SetValueAsync("Semesters", "الترم الأول,الترم الثاني");
         await settingsService.SetValueAsync("Major", "هندسة البرمجيات");
         await settingsService.SetValueAsync("SpecialEducationEnabled", "true");
     }
@@ -230,6 +233,7 @@ public static class DatabaseInitializer
     {
         if (await dbContext.GroupSubjects.AnyAsync()) return;
 
+        var teacher = await dbContext.Teachers.AsNoTracking().FirstOrDefaultAsync();
         var groups = await dbContext.Groups.AsNoTracking().ToListAsync();
         var subjects = await dbContext.Subjects.AsNoTracking().ToListAsync();
 
@@ -250,6 +254,7 @@ public static class DatabaseInitializer
             {
                 GroupId = firstGroup.Id,
                 SubjectId = oop.Id,
+                TeacherId = teacher?.Id,
                 DayOfWeek = WeekDay.Saturday,
                 StartTime = new TimeSpan(8, 30, 0),
                 EndTime = new TimeSpan(10, 0, 0),
@@ -260,6 +265,7 @@ public static class DatabaseInitializer
             {
                 GroupId = firstGroup.Id,
                 SubjectId = db.Id,
+                TeacherId = teacher?.Id,
                 DayOfWeek = WeekDay.Sunday,
                 StartTime = new TimeSpan(10, 15, 0),
                 EndTime = new TimeSpan(11, 45, 0),
@@ -270,6 +276,7 @@ public static class DatabaseInitializer
             {
                 GroupId = secondGroup.Id,
                 SubjectId = ds.Id,
+                TeacherId = teacher?.Id,
                 DayOfWeek = WeekDay.Monday,
                 StartTime = new TimeSpan(9, 0, 0),
                 EndTime = new TimeSpan(10, 30, 0),
@@ -280,6 +287,7 @@ public static class DatabaseInitializer
             {
                 GroupId = secondGroup.Id,
                 SubjectId = oop.Id,
+                TeacherId = teacher?.Id,
                 DayOfWeek = WeekDay.Tuesday,
                 StartTime = new TimeSpan(11, 0, 0),
                 EndTime = new TimeSpan(12, 30, 0),
@@ -290,6 +298,7 @@ public static class DatabaseInitializer
             {
                 GroupId = thirdGroup.Id,
                 SubjectId = db.Id,
+                TeacherId = teacher?.Id,
                 DayOfWeek = WeekDay.Wednesday,
                 StartTime = new TimeSpan(8, 30, 0),
                 EndTime = new TimeSpan(10, 0, 0),
@@ -300,6 +309,7 @@ public static class DatabaseInitializer
             {
                 GroupId = thirdGroup.Id,
                 SubjectId = appDev.Id,
+                TeacherId = teacher?.Id,
                 DayOfWeek = WeekDay.Thursday,
                 StartTime = new TimeSpan(10, 0, 0),
                 EndTime = new TimeSpan(11, 30, 0),
@@ -339,12 +349,17 @@ public static class DatabaseInitializer
 
                 if (!exists)
                 {
+                    DateTime lecDate = lec.LectureDate != default
+                        ? lec.LectureDate
+                        : DateTime.Today.AddDays(Math.Max(0, lec.LectureNumber - 1) * 7);
+
                     await dbContext.GroupSubjectLucters.AddAsync(new GroupSubjectLucters
                     {
                         GroupSubjectId = gs.Id,
                         LectureId = lec.Id,
                         TeacherId = teacher.Id,
                         LectureNumber = lec.LectureNumber > 0 ? lec.LectureNumber : 1,
+                        LectureDate = lecDate,
                         IsTaken = false
                     });
                     addedAnyLink = true;
@@ -358,13 +373,41 @@ public static class DatabaseInitializer
         }
     }
 
-    // Populate sample assignments if DbSet exists
+    // Populate sample assignments in GroupSubjectAssignments with TeacherId, AssignedDate, and DueDate
     private static async Task SeedAssignmentsAsync(AppDbContext dbContext)
     {
-        var assignmentsProp = dbContext.GetType().GetProperty("Assignments");
-        if (assignmentsProp == null) return;
+        if (await dbContext.GroupSubjectAssignments.AnyAsync()) return;
 
-        await Task.CompletedTask;
+        var teacher = await dbContext.Teachers.AsNoTracking().FirstOrDefaultAsync();
+        var groupSubjects = await dbContext.GroupSubjects.AsNoTracking().ToListAsync();
+        if (!groupSubjects.Any()) return;
+
+        var today = DateTime.Today;
+        var sampleAssignments = new List<GroupSubjectAssignment>();
+
+        for (int i = 0; i < groupSubjects.Count; i++)
+        {
+            var gs = groupSubjects[i];
+
+            // الأول: أُنشئ أمس وتسليمه اليوم ليظهر في بطاقة "تسليم اليوم" مع احترام قاعدة DueDate > AssignedDate
+            DateTime assignedDate = i == 0 ? today.AddDays(-1) : today;
+            DateTime dueDate = i == 0 ? today : today.AddDays(i * 3);
+
+            sampleAssignments.Add(new GroupSubjectAssignment
+            {
+                GroupSubjectId = gs.Id,
+                TeacherId = gs.TeacherId ?? teacher?.Id,
+                AssignedDate = assignedDate,
+                DueDate = dueDate,
+                Status = "Active",
+                Notes = i == 0
+                    ? "تكليف عملي رقم 1: تطبيق الكلاسات والوراثة (تسليم اليوم)"
+                    : $"تكليف عملي رقم {i + 1}: حل مسائل وتطبيقات الوحدة"
+            });
+        }
+
+        await dbContext.GroupSubjectAssignments.AddRangeAsync(sampleAssignments);
+        await dbContext.SaveChangesAsync();
     }
 
     // Populate sample student grades for seeded group-subject assignments

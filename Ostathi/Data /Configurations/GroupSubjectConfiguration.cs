@@ -24,6 +24,10 @@ public class GroupSubjectConfiguration : IEntityTypeConfiguration<GroupSubject>
         builder.Property(gs => gs.SubjectId)
                .IsRequired();
 
+        // Configure optional Teacher foreign key.
+        builder.Property(gs => gs.TeacherId)
+               .IsRequired(false);
+
         // Configure weekly day and time schedule for the group-subject assignment.
         builder.Property(gs => gs.DayOfWeek)
                .IsRequired()
@@ -34,6 +38,11 @@ public class GroupSubjectConfiguration : IEntityTypeConfiguration<GroupSubject>
 
         builder.Property(gs => gs.EndTime)
                .IsRequired();
+
+        // Configure total number of taken lectures with a default value of zero.
+        builder.Property(gs => gs.TakenLecturesCount)
+               .IsRequired()
+               .HasDefaultValue(0);
 
         // Configure status and optional notes.
         builder.Property(gs => gs.Status)
@@ -56,12 +65,21 @@ public class GroupSubjectConfiguration : IEntityTypeConfiguration<GroupSubject>
                .HasForeignKey(gs => gs.SubjectId)
                .OnDelete(DeleteBehavior.Restrict);
 
+        // Configure the relationship between GroupSubject and Teacher.
+        builder.HasOne(gs => gs.Teacher)
+               .WithMany()
+               .HasForeignKey(gs => gs.TeacherId)
+               .OnDelete(DeleteBehavior.SetNull);
+
         // Create indexes for faster lookups and prevent duplicate assignments.
         builder.HasIndex(gs => gs.GroupId)
                .HasDatabaseName("IX_GroupSubjects_GroupId");
 
         builder.HasIndex(gs => gs.SubjectId)
                .HasDatabaseName("IX_GroupSubjects_SubjectId");
+
+        builder.HasIndex(gs => gs.TeacherId)
+               .HasDatabaseName("IX_GroupSubjects_TeacherId");
 
         builder.HasIndex(gs => gs.DayOfWeek)
                .HasDatabaseName("IX_GroupSubjects_DayOfWeek");

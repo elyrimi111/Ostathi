@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Controls;
+using Ostathi.Services;
 
 namespace Ostathi;
 
@@ -19,6 +20,7 @@ public class GroupSubjectRowItem
     public int SubjectId { get; set; }
     public string GroupName { get; set; } = string.Empty;
     public string SubjectName { get; set; } = string.Empty;
+    public int TakenLecturesCount { get; set; }
     public string Status { get; set; } = string.Empty;
     public string? Notes { get; set; }
     public bool HasNotes => !string.IsNullOrWhiteSpace(Notes);
@@ -26,6 +28,7 @@ public class GroupSubjectRowItem
 
 public partial class GroupSubjectsPageViewModel : ObservableObject
 {
+    private readonly CurrentSession _session = CurrentSession.Instance;
     private readonly AppDbContext _dbContext;
     private readonly GroupSubjectService _groupSubjectService;
 
@@ -56,7 +59,7 @@ public partial class GroupSubjectsPageViewModel : ObservableObject
     public ICommand RefreshCommand { get; }
 
     public GroupSubjectsPageViewModel()
-        : this(new AppDbContext())
+        : this(CurrentSession.Instance.DbContext)
     {
     }
 
@@ -74,6 +77,16 @@ public partial class GroupSubjectsPageViewModel : ObservableObject
         EditGroupSubjectCommand = new AsyncRelayCommand<GroupSubjectRowItem>(OnEditGroupSubjectAsync);
         DeleteGroupSubjectCommand = new AsyncRelayCommand<GroupSubjectRowItem>(OnDeleteGroupSubjectAsync);
         RefreshCommand = new AsyncRelayCommand(OnRefreshAsync);
+
+        MessengerService.LectureAdded += OnLecturesChanged;
+    }
+
+    private void OnLecturesChanged()
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            _ = LoadDataAsync();
+        });
     }
 
     partial void OnGroupIdChanged(int value)
@@ -97,6 +110,7 @@ public partial class GroupSubjectsPageViewModel : ObservableObject
         try
         {
             IsBusy = true;
+            await _session.LoadSessionAsync();
 
             List<GroupSubject> records = GroupId > 0
                 ? await _groupSubjectService.GetSubjectsForGroupAsync(GroupId)
@@ -107,17 +121,37 @@ public partial class GroupSubjectsPageViewModel : ObservableObject
                     .OrderByDescending(gs => gs.Id)
                     .ToListAsync();
 
+            var gsIds = records.Select(gs => gs.Id).Distinct().ToList();
+
+            var takenCountsByGroupSubject = await _dbContext.GroupSubjectLucters
+                .AsNoTracking()
+                .Where(x => gsIds.Contains(x.GroupSubjectId) && x.IsTaken)
+                .GroupBy(x => x.GroupSubjectId)
+                .Select(g => new
+                {
+                    GroupSubjectId = g.Key,
+                    Count = g.Select(x => x.LectureId > 0 ? x.LectureId : x.Id).Distinct().Count()
+                })
+                .ToDictionaryAsync(x => x.GroupSubjectId, x => x.Count);
+
             _allItems = records
                 .OrderByDescending(gs => gs.Id)
-                .Select(gs => new GroupSubjectRowItem
+                .Select(gs =>
                 {
-                    Id = gs.Id,
-                    GroupId = gs.GroupId,
-                    SubjectId = gs.SubjectId,
-                    GroupName = gs.Group != null ? gs.Group.Name : $"مجموعة #{gs.GroupId}",
-                    SubjectName = gs.Subject != null ? gs.Subject.Name : $"مادة #{gs.SubjectId}",
-                    Status = gs.Status,
-                    Notes = gs.Notes
+                    int linkedTaken = takenCountsByGroupSubject.TryGetValue(gs.Id, out var c) ? c : 0;
+                    int takenCount = gs.TakenLecturesCount > 0 ? gs.TakenLecturesCount : linkedTaken;
+
+                    return new GroupSubjectRowItem
+                    {
+                        Id = gs.Id,
+                        GroupId = gs.GroupId,
+                        SubjectId = gs.SubjectId,
+                        GroupName = gs.Group != null ? gs.Group.Name : $"مجموعة #{gs.GroupId}",
+                        SubjectName = gs.Subject != null ? gs.Subject.Name : $"مادة #{gs.SubjectId}",
+                        TakenLecturesCount = takenCount,
+                        Status = gs.Status,
+                        Notes = gs.Notes
+                    };
                 })
                 .ToList();
 

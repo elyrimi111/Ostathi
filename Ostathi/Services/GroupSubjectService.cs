@@ -10,11 +10,12 @@ namespace Ostathi;
 public class GroupSubjectService
 {
     private const int DefaultLecturesCount = 12;
+    private readonly CurrentSession _session = CurrentSession.Instance;
     private readonly AppDbContext _dbContext;
 
     public GroupSubjectService()
     {
-        _dbContext = new AppDbContext();
+        _dbContext = _session.DbContext;
     }
 
     public GroupSubjectService(AppDbContext dbContext)
@@ -22,7 +23,7 @@ public class GroupSubjectService
         _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
     }
 
-    // Retrieve a single GroupSubject record including related Group and Subject.
+    // Retrieve a single GroupSubject record including related Group, Subject, and Teacher.
     public async Task<GroupSubject?> GetByIdAsync(int groupSubjectId)
     {
         try
@@ -30,6 +31,7 @@ public class GroupSubjectService
             return await _dbContext.GroupSubjects
                 .Include(gs => gs.Group)
                 .Include(gs => gs.Subject)
+                .Include(gs => gs.Teacher)
                 .FirstOrDefaultAsync(gs => gs.Id == groupSubjectId);
         }
         catch (Exception)
@@ -46,6 +48,7 @@ public class GroupSubjectService
             return await _dbContext.GroupSubjects
                 .Include(gs => gs.Group)
                 .Include(gs => gs.Subject)
+                .Include(gs => gs.Teacher)
                 .Where(gs => gs.GroupId == groupId)
                 .ToListAsync();
         }
@@ -55,12 +58,41 @@ public class GroupSubjectService
         }
     }
 
+    // Recalculate and persist TakenLecturesCount from GroupSubjectLucters for a GroupSubject.
+    public async Task<int> SyncTakenLecturesCountAsync(int groupSubjectId)
+    {
+        if (groupSubjectId <= 0)
+            return 0;
+
+        var groupSubject = await _dbContext.GroupSubjects
+            .FirstOrDefaultAsync(gs => gs.Id == groupSubjectId);
+
+        if (groupSubject == null)
+            return 0;
+
+        int takenCount = await _dbContext.GroupSubjectLucters
+            .AsNoTracking()
+            .Where(x => x.GroupSubjectId == groupSubjectId && x.IsTaken)
+            .Select(x => x.LectureId > 0 ? x.LectureId : x.Id)
+            .Distinct()
+            .CountAsync();
+
+        if (groupSubject.TakenLecturesCount != takenCount)
+        {
+            groupSubject.TakenLecturesCount = takenCount;
+            await _dbContext.SaveChangesAsync();
+        }
+
+        return takenCount;
+    }
+
     // Assign a subject to a group and automatically generate and save 12 lectures.
     public async Task<bool> AssignSubjectToGroupAsync(
         int groupId,
         int subjectId,
         string status = "Active",
-        string? notes = null)
+        string? notes = null,
+        int? teacherId = null)
     {
         try
         {
@@ -73,10 +105,14 @@ public class GroupSubjectService
             if (existing != null)
                 return false;
 
+            int resolvedTeacherId = await ResolveTeacherIdAsync(0, teacherId);
+
             var groupSubject = new GroupSubject
             {
                 GroupId = groupId,
                 SubjectId = subjectId,
+                TeacherId = resolvedTeacherId > 0 ? resolvedTeacherId : null,
+                TakenLecturesCount = 0,
                 Status = string.IsNullOrWhiteSpace(status) ? "Active" : status.Trim(),
                 Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim()
             };
@@ -84,7 +120,8 @@ public class GroupSubjectService
             await _dbContext.GroupSubjects.AddAsync(groupSubject);
             await _dbContext.SaveChangesAsync();
 
-            await CreateDefaultLecturesAsync(groupSubject.Id, DefaultLecturesCount);
+            await CreateDefaultLecturesAsync(groupSubject.Id, DefaultLecturesCount, resolvedTeacherId);
+            await SyncTakenLecturesCountAsync(groupSubject.Id);
 
             MessengerService.NotifyLectureAdded();
             return true;
@@ -95,13 +132,15 @@ public class GroupSubjectService
         }
     }
 
-    // Update an existing GroupSubject record including status and notes.
+    // Update an existing GroupSubject record including teacher, status, and notes.
     public async Task<bool> UpdateGroupSubjectAsync(
         int groupSubjectId,
         int newGroupId,
         int newSubjectId,
         string? status = null,
-        string? notes = null)
+        string? notes = null,
+        int? teacherId = null,
+        bool updateTeacher = false)
     {
         try
         {
@@ -121,6 +160,17 @@ public class GroupSubjectService
 
             existingRecord.GroupId = newGroupId;
             existingRecord.SubjectId = newSubjectId;
+
+            if (updateTeacher)
+            {
+                existingRecord.TeacherId = (teacherId.HasValue && teacherId.Value > 0)
+                    ? teacherId.Value
+                    : null;
+            }
+            else if (teacherId.HasValue && teacherId.Value > 0)
+            {
+                existingRecord.TeacherId = teacherId.Value;
+            }
 
             if (!string.IsNullOrWhiteSpace(status))
             {
@@ -161,16 +211,39 @@ public class GroupSubjectService
         }
     }
 
-    private async Task<int> ResolveTeacherIdAsync(int groupSubjectId)
+    private async Task<int> ResolveTeacherIdAsync(int groupSubjectId, int? preferredTeacherId = null)
     {
-        var existingTeacherId = await _dbContext.GroupSubjectLucters
-            .AsNoTracking()
-            .Where(x => x.GroupSubjectId == groupSubjectId && x.TeacherId > 0)
-            .Select(x => (int?)x.TeacherId)
-            .FirstOrDefaultAsync();
+        if (preferredTeacherId.HasValue && preferredTeacherId.Value > 0)
+            return preferredTeacherId.Value;
 
-        if (existingTeacherId.HasValue && existingTeacherId.Value > 0)
-            return existingTeacherId.Value;
+        if (groupSubjectId > 0)
+        {
+            var gsTeacherId = await _dbContext.GroupSubjects
+                .AsNoTracking()
+                .Where(gs => gs.Id == groupSubjectId && gs.TeacherId.HasValue && gs.TeacherId.Value > 0)
+                .Select(gs => gs.TeacherId)
+                .FirstOrDefaultAsync();
+
+            if (gsTeacherId.HasValue && gsTeacherId.Value > 0)
+                return gsTeacherId.Value;
+        }
+
+        await _session.LoadSessionAsync();
+
+        if (_session.TeacherId > 0)
+            return _session.TeacherId;
+
+        if (groupSubjectId > 0)
+        {
+            var existingTeacherId = await _dbContext.GroupSubjectLucters
+                .AsNoTracking()
+                .Where(x => x.GroupSubjectId == groupSubjectId && x.TeacherId > 0)
+                .Select(x => (int?)x.TeacherId)
+                .FirstOrDefaultAsync();
+
+            if (existingTeacherId.HasValue && existingTeacherId.Value > 0)
+                return existingTeacherId.Value;
+        }
 
         return await _dbContext.Teachers
             .AsNoTracking()
@@ -180,12 +253,12 @@ public class GroupSubjectService
     }
 
     // Create default weekly lectures and link entries for a GroupSubject.
-    private async Task CreateDefaultLecturesAsync(int groupSubjectId, int count)
+    private async Task CreateDefaultLecturesAsync(int groupSubjectId, int count, int? preferredTeacherId = null)
     {
         if (groupSubjectId <= 0 || count <= 0)
             return;
 
-        int teacherId = await ResolveTeacherIdAsync(groupSubjectId);
+        int teacherId = await ResolveTeacherIdAsync(groupSubjectId, preferredTeacherId);
         if (teacherId <= 0)
             throw new InvalidOperationException("No valid Teacher exists in the database to link lectures.");
 
@@ -233,6 +306,7 @@ public class GroupSubjectService
                     LectureId = lecture.Id,
                     TeacherId = teacherId,
                     LectureNumber = lecture.LectureNumber,
+                    LectureDate = lecture.LectureDate,
                     IsTaken = false
                 });
             }

@@ -62,26 +62,34 @@ namespace Ostathi
 
     public class HomeViewModel : BaseViewModel
     {
-        private readonly AppDbContext _dbContext = new();
+        private readonly CurrentSession _session = CurrentSession.Instance;
+        private readonly AppDbContext _dbContext;
         private readonly GroupSubjectLuctersService _groupSubjectLuctersService;
 
         #region Header & Summary Properties
 
-        private string _doctorNameText = "أ. محمد اليريمي";
+        private string _doctorNameText = string.Empty;
         public string DoctorNameText
         {
             get => _doctorNameText;
             set { _doctorNameText = value; OnPropertyChanged(); }
         }
 
-        private string _academicYearText = $"{DateTime.Now.Year} - {DateTime.Now.Year + 1}";
+        private string _academicYearText = string.Empty;
         public string AcademicYearText
         {
             get => _academicYearText;
             set { _academicYearText = value; OnPropertyChanged(); }
         }
 
-        private string _specialEducationText = "مفعّل";
+        private string _semesterText = string.Empty;
+        public string SemesterText
+        {
+            get => _semesterText;
+            set { _semesterText = value; OnPropertyChanged(); }
+        }
+
+        private string _specialEducationText = string.Empty;
         public string SpecialEducationText
         {
             get => _specialEducationText;
@@ -233,7 +241,10 @@ namespace Ostathi
 
         public HomeViewModel()
         {
+            _dbContext = _session.DbContext;
             _groupSubjectLuctersService = new GroupSubjectLuctersService(_dbContext);
+
+            SyncFromSession();
 
             OpenNotificationsCommand = new Command(async () => await OnOpenNotificationsAsync());
             OpenTodayLecturesCommand = new Command(async () => await OnOpenTodayLecturesAsync());
@@ -251,6 +262,14 @@ namespace Ostathi
             MessengerService.LectureAdded += OnLectureAdded;
 
             _ = LoadHomeDataAsync();
+        }
+
+        private void SyncFromSession()
+        {
+            DoctorNameText = _session.LecturerName;
+            AcademicYearText = _session.AcademicYear;
+            SemesterText = _session.Semester;
+            SpecialEducationText = _session.IsSpecialEducationEnabled ? "مفعّل" : "غير مفعّل";
         }
 
         public void SetMakeupLecturesCount(int count)
@@ -295,6 +314,13 @@ namespace Ostathi
 
         private async Task<(int TeacherId, string DoctorName)> ResolveCurrentTeacherAsync()
         {
+            await _session.LoadSessionAsync();
+
+            if (_session.TeacherId > 0)
+            {
+                return (_session.TeacherId, _session.LecturerName);
+            }
+
             var teacher = await _dbContext.Teachers
                 .AsNoTracking()
                 .OrderBy(t => t.Id)
@@ -302,7 +328,10 @@ namespace Ostathi
 
             if (teacher != null)
             {
-                var name = string.IsNullOrWhiteSpace(teacher.Name) ? "أ. محمد اليريمي" : teacher.Name;
+                _session.CurrentTeacher = teacher;
+                var name = !string.IsNullOrWhiteSpace(_session.LecturerName)
+                    ? _session.LecturerName
+                    : (teacher.Name ?? string.Empty);
                 return (teacher.Id, name);
             }
 
@@ -313,7 +342,7 @@ namespace Ostathi
                 .Select(x => x.TeacherId)
                 .FirstOrDefaultAsync();
 
-            return (fallbackTeacherId, "أ. محمد اليريمي");
+            return (fallbackTeacherId, _session.LecturerName);
         }
 
         private async Task<(int PendingCount, int TotalDoctorAssignmentsCount)> CountDoctorAssignmentsAsync(
@@ -490,7 +519,9 @@ namespace Ostathi
                 {
                     MainThread.BeginInvokeOnMainThread(() =>
                     {
-                        DoctorNameText = doctorName;
+                        SyncFromSession();
+                        if (!string.IsNullOrWhiteSpace(doctorName))
+                            DoctorNameText = doctorName;
                         TodayDateText = formattedDate;
                         CurrentTimeText = formattedTime;
                         UpdateSemesterProgress(today);
@@ -711,7 +742,9 @@ namespace Ostathi
 
                 MainThread.BeginInvokeOnMainThread(() =>
                 {
-                    DoctorNameText = doctorName;
+                    SyncFromSession();
+                    if (!string.IsNullOrWhiteSpace(doctorName))
+                        DoctorNameText = doctorName;
                     TodayDateText = formattedDate;
                     CurrentTimeText = formattedTime;
                     UpdateSemesterProgress(today);
@@ -744,6 +777,7 @@ namespace Ostathi
             {
                 MainThread.BeginInvokeOnMainThread(() =>
                 {
+                    SyncFromSession();
                     var now = DateTime.Now;
                     var ar = new CultureInfo("ar");
                     TodayDateText = now.ToString("dddd، d MMMM yyyy", ar);
@@ -764,7 +798,7 @@ namespace Ostathi
         private async Task OnOpenMakeupLecturesAsync()
         {
             if (Shell.Current == null) return;
-            await Shell.Current.GoToAsync(nameof(TodayLecturesPage));
+            await Shell.Current.GoToAsync(nameof(MakeupLecturePage));
         }
 
         private async Task OnOpenAuditLogsAsync()

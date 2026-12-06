@@ -115,6 +115,16 @@
     <MauiXaml Include="views/TodayLecturesPage.xaml" />
     <MauiXaml Include="views/UpcomingAssignmentsPage.xaml" />
     <MauiXaml Include="views/AuditLogPage.xaml" />
+    <Compile Remove="Data /Configurations/GroupSubjectAssignment.cs" />
+    <MauiXaml Include="views/StudentsGroupAssignmentsView.xaml" />
+    <Compile Remove="viewModels/SubjectGroupAssignmentsViewModel.cs" />
+    <Compile Remove="views/SubjectGroupAssignmentsPage.xaml.cs" />
+    <MauiXaml Include="views/StudentsGroupAssignmentsPage.xaml" />
+    <Compile Remove="views/StudentsGroupAssignmentsPage.xaml.cs" />
+    <MauiXaml Include="views/GroupSubjectAssignmentsPage.xaml" />
+    <MauiXaml Include="views/AddUpdateGroupSubjectAssignmentPage.xaml" />
+    <MauiXaml Include="views/GroupSubjectPickerPage.xaml" />
+    <MauiXaml Include="views/MakeupLecturePage.xaml" />
   </ItemGroup>
   <ItemGroup>
     <MauiImage Include="Resources\Images\*" />

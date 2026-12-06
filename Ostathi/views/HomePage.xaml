@@ -226,7 +226,7 @@
 
                 <!-- 5. Bottom Boxes Grid: Left/Right padding only, no top padding -->
                 <Grid ColumnDefinitions="*, *"
-                      RowDefinitions="Auto, Auto, Auto"
+                      RowDefinitions="Auto, Auto"
                       Padding="14,0,14,0"
                       ColumnSpacing="10"
                       RowSpacing="10">
@@ -268,45 +268,8 @@
                         </VerticalStackLayout>
                     </Border>
 
-                    <!-- 2. Groups & Subjects -->
+                    <!-- 2. Assignments & Grading -->
                     <Border Grid.Row="0" Grid.Column="1"
-                            BackgroundColor="{StaticResource DarkSurface}"
-                            Stroke="#2A2A2A"
-                            StrokeThickness="1"
-                            StrokeShape="RoundRectangle 16"
-                            Padding="12">
-                        <Border.GestureRecognizers>
-                            <TapGestureRecognizer Command="{Binding OpenGroupsOverviewCommand}" />
-                        </Border.GestureRecognizers>
-                        <VerticalStackLayout Spacing="10">
-                            <Grid ColumnDefinitions="*, Auto">
-                                <Border BackgroundColor="{StaticResource DarkInputBackground}"
-                                        StrokeThickness="0"
-                                        StrokeShape="RoundRectangle 10"
-                                        WidthRequest="36"
-                                        HeightRequest="36"
-                                        HorizontalOptions="Start">
-                                    <Label Text="📁"
-                                           FontSize="17"
-                                           HorizontalOptions="Center"
-                                           VerticalOptions="Center" />
-                                </Border>
-                                <Label Grid.Column="1"
-                                       Text="‹"
-                                       FontSize="18"
-                                       TextColor="{StaticResource AccentYellow}"
-                                       VerticalOptions="Center" />
-                            </Grid>
-                            <Label Text="المجموعات والمواد"
-                                   FontSize="12"
-                                   FontAttributes="Bold"
-                                   TextColor="{StaticResource TextPrimary}"
-                                   LineBreakMode="TailTruncation" />
-                        </VerticalStackLayout>
-                    </Border>
-
-                    <!-- 3. Assignments & Grading -->
-                    <Border Grid.Row="1" Grid.Column="0"
                             BackgroundColor="{StaticResource DarkSurface}"
                             Stroke="#2A2A2A"
                             StrokeThickness="1"
@@ -343,8 +306,8 @@
                         </VerticalStackLayout>
                     </Border>
 
-                    <!-- 4. Makeup Lectures -->
-                    <Border Grid.Row="1" Grid.Column="1"
+                    <!-- 3. Makeup Lectures -->
+                    <Border Grid.Row="1" Grid.Column="0"
                             BackgroundColor="{StaticResource DarkSurface}"
                             Stroke="#2A2A2A"
                             StrokeThickness="1"
@@ -381,8 +344,8 @@
                         </VerticalStackLayout>
                     </Border>
 
-                    <!-- 5. Audit Log -->
-                    <Border Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2"
+                    <!-- 4. Audit Log -->
+                    <Border Grid.Row="1" Grid.Column="1"
                             BackgroundColor="{StaticResource DarkSurface}"
                             Stroke="#2A2A2A"
                             StrokeThickness="1"
@@ -391,31 +354,31 @@
                         <Border.GestureRecognizers>
                             <TapGestureRecognizer Command="{Binding OpenAuditLogsCommand}" />
                         </Border.GestureRecognizers>
-                        <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="10" VerticalOptions="Center">
-                            <Border Grid.Column="0"
-                                    BackgroundColor="{StaticResource DarkInputBackground}"
-                                    StrokeThickness="0"
-                                    StrokeShape="RoundRectangle 10"
-                                    WidthRequest="36"
-                                    HeightRequest="36">
-                                <Label Text="📋"
-                                       FontSize="17"
-                                       HorizontalOptions="Center"
+                        <VerticalStackLayout Spacing="10">
+                            <Grid ColumnDefinitions="*, Auto">
+                                <Border BackgroundColor="{StaticResource DarkInputBackground}"
+                                        StrokeThickness="0"
+                                        StrokeShape="RoundRectangle 10"
+                                        WidthRequest="36"
+                                        HeightRequest="36"
+                                        HorizontalOptions="Start">
+                                    <Label Text="📋"
+                                           FontSize="17"
+                                           HorizontalOptions="Center"
+                                           VerticalOptions="Center" />
+                                </Border>
+                                <Label Grid.Column="1"
+                                       Text="‹"
+                                       FontSize="18"
+                                       TextColor="{StaticResource AccentLime}"
                                        VerticalOptions="Center" />
-                            </Border>
-                            <Label Grid.Column="1"
-                                   Text="سجل التدقيق"
+                            </Grid>
+                            <Label Text="سجل التدقيق"
                                    FontSize="12"
                                    FontAttributes="Bold"
                                    TextColor="{StaticResource TextPrimary}"
-                                   VerticalOptions="Center"
                                    LineBreakMode="TailTruncation" />
-                            <Label Grid.Column="2"
-                                   Text="‹"
-                                   FontSize="18"
-                                   TextColor="{StaticResource AccentLime}"
-                                   VerticalOptions="Center" />
-                        </Grid>
+                        </VerticalStackLayout>
                     </Border>
 
                 </Grid>

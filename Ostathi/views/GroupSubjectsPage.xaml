@@ -106,9 +106,16 @@
                                                FontSize="13"
                                                TextColor="{StaticResource TextPrimary}"/>
 
-                                        <Label Text="{Binding Status, StringFormat='الحالة: {0}'}"
-                                               FontSize="11"
-                                               TextColor="{StaticResource TextSecondary}"/>
+                                        <HorizontalStackLayout Spacing="12">
+                                            <Label Text="{Binding TakenLecturesCount, StringFormat='المحاضرات المأخوذة: {0}'}"
+                                                   FontSize="11"
+                                                   FontAttributes="Bold"
+                                                   TextColor="{StaticResource AccentLime}"/>
+
+                                            <Label Text="{Binding Status, StringFormat='الحالة: {0}'}"
+                                                   FontSize="11"
+                                                   TextColor="{StaticResource TextSecondary}"/>
+                                        </HorizontalStackLayout>
 
                                         <Label Text="{Binding Notes}"
                                                FontSize="11"

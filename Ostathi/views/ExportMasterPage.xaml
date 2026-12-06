@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:local="clr-namespace:Ostathi"
              x:Class="Ostathi.ExportMasterPage"
+             x:DataType="local:ExportMasterViewModel"
              Title="التصدير الشامل"
              BackgroundColor="{StaticResource DarkBackground}"
              FlowDirection="RightToLeft">
@@ -85,18 +86,18 @@
                         </Grid>
                     </Border>
 
-                    <!-- خيار 2: تصدير تقرير منسق -->
+                    <!-- خيار 2: تصدير تقرير PDF منسق -->
                     <Border BackgroundColor="{StaticResource DarkSurface}"
                             StrokeShape="RoundRectangle 18"
                             StrokeThickness="0"
                             Padding="16">
                         <Grid ColumnDefinitions="*, Auto" ColumnSpacing="12" VerticalOptions="Center">
                             <VerticalStackLayout Grid.Column="0" Spacing="4">
-                                <Label Text="تصدير التقرير المنسق"
+                                <Label Text="تصدير التقرير المنسق (PDF)"
                                        FontSize="14"
                                        FontAttributes="Bold"
                                        TextColor="{StaticResource TextPrimary}" />
-                                <Label Text="تقرير جدول منسق ببيانات الطلاب وأعمال السنة والاختبار النهائي"
+                                <Label Text="ملف PDF جدول منسق ببيانات الطلاب وأعمال السنة والاختبار النهائي والمجموع"
                                        FontSize="11"
                                        TextColor="{StaticResource TextSecondary}" />
                             </VerticalStackLayout>

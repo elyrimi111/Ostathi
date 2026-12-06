@@ -17,5 +17,8 @@ public class GroupSubjectLucters
 
     public int LectureNumber { get; set; }
 
+    // Scheduled date for this group-subject lecture
+    public DateTime LectureDate { get; set; }
+
     public bool IsTaken { get; set; }
 }

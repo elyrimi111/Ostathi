@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
@@ -12,7 +13,9 @@ namespace Ostathi;
 
 public class ScheduleManagementViewModel : BindableObject
 {
-    private readonly AppDbContext _dbContext = new();
+    private readonly CurrentSession _session = CurrentSession.Instance;
+    private readonly AppDbContext _dbContext;
+    private readonly GroupSubjectLuctersService _groupSubjectLuctersService;
     private bool _isLoading;
 
     private WeekDay _selectedWeekDay = WeekDay.Saturday;
@@ -71,6 +74,8 @@ public class ScheduleManagementViewModel : BindableObject
 
     public ScheduleManagementViewModel()
     {
+        _dbContext = _session.DbContext;
+        _groupSubjectLuctersService = new GroupSubjectLuctersService(_dbContext);
         GroupSubjectsList = new ObservableCollection<GroupSubject>();
 
         AddLectureCommand = new Command(async () => await OnAddLectureExecuted());
@@ -98,6 +103,30 @@ public class ScheduleManagementViewModel : BindableObject
         });
     }
 
+    private async Task<int> ResolveTeacherIdAsync()
+    {
+        await _session.LoadSessionAsync();
+
+        if (_session.TeacherId > 0)
+            return _session.TeacherId;
+
+        var teacherId = await _dbContext.Teachers
+            .AsNoTracking()
+            .OrderBy(t => t.Id)
+            .Select(t => t.Id)
+            .FirstOrDefaultAsync();
+
+        if (teacherId > 0)
+            return teacherId;
+
+        return await _dbContext.GroupSubjectLucters
+            .AsNoTracking()
+            .Where(x => x.TeacherId > 0)
+            .OrderBy(x => x.Id)
+            .Select(x => x.TeacherId)
+            .FirstOrDefaultAsync();
+    }
+
     public async Task LoadScheduleAsync()
     {
         if (_isLoading) return;
@@ -105,39 +134,53 @@ public class ScheduleManagementViewModel : BindableObject
 
         try
         {
-            var allGroupSubjects = await _dbContext.GroupSubjects
-                .AsNoTracking()
-                .Include(gs => gs.Group)
-                .Include(gs => gs.Subject)
-                .Where(gs => gs.Status != "Archived")
-                .ToListAsync();
+            int teacherId = await ResolveTeacherIdAsync();
+
+            HashSet<int> teacherGroupSubjectIds = new();
+            if (teacherId > 0)
+            {
+                var links = await _groupSubjectLuctersService.GetAllAsync();
+                teacherGroupSubjectIds = links
+                    .Where(x => x.TeacherId == teacherId && x.GroupSubjectId > 0)
+                    .Select(x => x.GroupSubjectId)
+                    .ToHashSet();
+            }
+
+            var teacherGroupSubjects = teacherGroupSubjectIds.Count > 0
+                ? await _dbContext.GroupSubjects
+                    .AsNoTracking()
+                    .Include(gs => gs.Group)
+                    .Include(gs => gs.Subject)
+                    .Where(gs => gs.Status != "Archived" && teacherGroupSubjectIds.Contains(gs.Id))
+                    .GroupBy(gs => gs.Id)
+                    .Select(g => g.First())
+                    .ToListAsync()
+                : new List<GroupSubject>();
 
             var now = DateTime.Now;
             var nowTime = now.TimeOfDay;
             var currentWeekDay = GetCurrentWeekDay(now.DayOfWeek);
 
-            // تحديد الموعد القادم بناءً على DayOfWeek و StartTime/EndTime
-            NextGroupSubject = allGroupSubjects
+            // تحديد الموعد القادم للمدرس بناءً على DayOfWeek و StartTime/EndTime
+            NextGroupSubject = teacherGroupSubjects
                 .Where(gs => gs.DayOfWeek == currentWeekDay && gs.EndTime >= nowTime)
                 .OrderBy(gs => gs.StartTime)
                 .FirstOrDefault()
-                ?? allGroupSubjects
+                ?? teacherGroupSubjects
                     .OrderBy(gs => gs.DayOfWeek < currentWeekDay ? (int)gs.DayOfWeek + 7 : (int)gs.DayOfWeek)
                     .ThenBy(gs => gs.StartTime)
                     .FirstOrDefault();
 
-            // عنصر واحد لكل GroupSubject في اليوم المختار بدون تكرار
-            var filteredGroupSubjects = allGroupSubjects
+            // فلترة مواد مجموعات المدرس حسب اليوم المختار بدون تكرار
+            var filteredByDay = teacherGroupSubjects
                 .Where(gs => gs.DayOfWeek == SelectedWeekDay)
-                .GroupBy(gs => gs.Id)
-                .Select(g => g.First())
                 .OrderBy(gs => gs.StartTime)
                 .ToList();
 
             MainThread.BeginInvokeOnMainThread(() =>
             {
                 GroupSubjectsList.Clear();
-                foreach (var item in filteredGroupSubjects)
+                foreach (var item in filteredByDay)
                 {
                     GroupSubjectsList.Add(item);
                 }

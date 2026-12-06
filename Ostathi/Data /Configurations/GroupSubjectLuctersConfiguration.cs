@@ -27,6 +27,10 @@ public class GroupSubjectLuctersConfiguration : IEntityTypeConfiguration<GroupSu
                .IsRequired()
                .HasDefaultValue(1);
 
+        // Configure scheduled lecture date.
+        builder.Property(x => x.LectureDate)
+               .IsRequired();
+
         builder.Property(x => x.IsTaken)
                .IsRequired()
                .HasDefaultValue(false);
@@ -52,6 +56,7 @@ public class GroupSubjectLuctersConfiguration : IEntityTypeConfiguration<GroupSu
         // Add indexes to speed up lookups and enforce uniqueness per group-subject and lecture.
         builder.HasIndex(x => x.GroupSubjectId);
         builder.HasIndex(x => x.TeacherId);
+        builder.HasIndex(x => x.LectureDate);
         builder.HasIndex(x => new { x.GroupSubjectId, x.LectureId })
                .IsUnique();
     }
